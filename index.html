@@ -20,9 +20,7 @@
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0}
   body{
-    background:
-      radial-gradient(120% 60% at 50% 0%, #1A2444 0%, var(--ink) 60%) fixed,
-      var(--ink);
+    background:radial-gradient(120% 60% at 50% 0%, #1A2444 0%, var(--ink) 60%) fixed, var(--ink);
     color:var(--text);
     font-family:"IBM Plex Sans",system-ui,-apple-system,sans-serif;
     font-size:16px; line-height:1.45;
@@ -30,61 +28,58 @@
   }
   .wrap{max-width:540px;margin:0 auto}
 
-  header{margin-bottom:18px}
-  h1{
-    font-family:"Bricolage Grotesque",system-ui,sans-serif;
-    font-weight:800; font-size:26px; line-height:1.05; letter-spacing:-.02em;
-    margin:0;
-  }
+  header{margin-bottom:14px}
+  h1{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-weight:800;
+     font-size:26px;line-height:1.05;letter-spacing:-.02em;margin:0}
   h1 span{display:block;color:var(--dim);font-weight:600;font-size:13px;
     letter-spacing:.14em;text-transform:uppercase;margin-bottom:6px}
 
-  .card{
-    background:var(--panel); border:1px solid var(--line);
-    border-radius:var(--r); padding:16px; margin-bottom:14px;
-  }
+  nav.tabs{display:flex;gap:6px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:12px;padding:4px;margin-bottom:14px}
+  nav.tabs button{flex:1;border:0;background:transparent;color:var(--dim);
+    font-family:"IBM Plex Sans",sans-serif;font-size:15px;font-weight:600;
+    padding:10px 6px;border-radius:9px;cursor:pointer}
+  nav.tabs button[aria-pressed="true"]{background:var(--text);color:var(--ink)}
+  nav.tabs button:focus-visible{outline:2px solid var(--buy);outline-offset:2px}
+
+  .card{background:var(--panel);border:1px solid var(--line);
+    border-radius:var(--r);padding:16px;margin-bottom:14px}
   label{display:block;font-size:12px;letter-spacing:.1em;text-transform:uppercase;
     color:var(--dim);font-weight:600;margin:0 0 7px}
-  input{
-    width:100%; background:var(--panel2); border:1px solid var(--line);
-    color:var(--text); border-radius:10px; padding:13px 12px; font-size:17px;
-    font-family:"IBM Plex Mono",ui-monospace,monospace;
-  }
+  input{width:100%;background:var(--panel2);border:1px solid var(--line);
+    color:var(--text);border-radius:10px;padding:13px 12px;font-size:17px;
+    font-family:"IBM Plex Mono",ui-monospace,monospace}
   input:focus{outline:2px solid var(--buy);outline-offset:1px;border-color:transparent}
   .row{display:flex;gap:10px}
   .row>div{flex:1;min-width:0}
   .field{margin-bottom:14px}
-  .field:last-child{margin-bottom:0}
+  .field:last-of-type{margin-bottom:0}
 
   .chips{display:flex;flex-wrap:wrap;gap:7px}
-  .chip{
-    flex:1 0 auto; min-width:56px; text-align:center;
-    background:var(--panel2); border:1px solid var(--line); color:var(--dim);
-    border-radius:10px; padding:11px 4px; font-size:15px; font-weight:600;
-    font-family:"IBM Plex Mono",monospace; cursor:pointer;
-  }
+  .chip{flex:1 0 auto;min-width:56px;text-align:center;background:var(--panel2);
+    border:1px solid var(--line);color:var(--dim);border-radius:10px;
+    padding:11px 4px;font-size:15px;font-weight:600;
+    font-family:"IBM Plex Mono",monospace;cursor:pointer}
   .chip[aria-pressed="true"]{background:var(--text);color:var(--ink);border-color:var(--text)}
   .chip.mini{padding:8px 10px;flex:0 0 auto;font-size:13px;min-width:0}
 
-  button.go{
-    width:100%; margin-top:4px; padding:16px; border:0; border-radius:12px;
-    background:var(--buy); color:#06281C; font-size:17px; font-weight:600;
-    font-family:"IBM Plex Sans",sans-serif; cursor:pointer;
-  }
+  button.go{width:100%;margin-top:4px;padding:16px;border:0;border-radius:12px;
+    background:var(--buy);color:#06281C;font-size:17px;font-weight:600;
+    font-family:"IBM Plex Sans",sans-serif;cursor:pointer}
+  button.go.stop{background:var(--sell);color:#2B0710}
   button.go:disabled{opacity:.5}
   button.go:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 
   .note{font-size:13px;color:var(--gold);margin-top:10px}
   .err{border-color:var(--sell)}
   .err .msg{color:var(--sell);font-size:14px}
+  .hint{font-size:12.5px;color:var(--dim);margin-top:9px;line-height:1.4}
 
-  /* ---- sonuç ---- */
   .head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;
     padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:14px}
   .sym{font-family:"Bricolage Grotesque",sans-serif;font-weight:800;font-size:20px}
   .when{font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--dim);text-align:right}
 
-  /* signature: terazi çubuğu */
   .scale{margin:6px 0 4px}
   .scale .nums{display:flex;justify-content:space-between;align-items:flex-end;
     font-family:"IBM Plex Mono",monospace;margin-bottom:6px}
@@ -97,8 +92,7 @@
   .bar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--text);
     transform:translateX(-1px);transition:left .45s cubic-bezier(.2,.8,.2,1)}
   .mid{position:relative;height:12px;margin-top:2px}
-  .mid s{position:absolute;top:0;left:50%;width:1px;height:6px;background:var(--line);
-    text-decoration:none}
+  .mid s{position:absolute;top:0;left:50%;width:1px;height:6px;background:var(--line);text-decoration:none}
   .mid em{position:absolute;top:5px;left:50%;transform:translateX(-50%);
     font-size:10px;color:var(--dim);font-style:normal;letter-spacing:.1em}
 
@@ -111,14 +105,35 @@
 
   .sub{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);
     font-weight:600;margin:18px 0 8px}
-
   .tape{max-height:320px;overflow:auto;-webkit-overflow-scrolling:touch}
   .tape table{font-size:13px}
   .tape thead td{position:sticky;top:0;background:var(--panel);color:var(--dim);
     font-size:11px;letter-spacing:.06em}
   svg{display:block;width:100%;height:auto}
-
   .skeleton{color:var(--dim);text-align:center;padding:26px 0;font-size:14px}
+
+  /* --- tarama --- */
+  .prog{height:6px;background:var(--panel2);border-radius:4px;overflow:hidden;margin:12px 0 8px}
+  .prog i{display:block;height:100%;background:var(--buy);width:0;transition:width .25s linear}
+  .progtxt{font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--dim);text-align:center}
+
+  .hit{display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+    background:transparent;border:0;border-bottom:1px solid var(--line);
+    padding:12px 2px;color:var(--text);cursor:pointer;font-family:inherit}
+  .hit:last-child{border-bottom:0}
+  .hit:focus-visible{outline:2px solid var(--buy);outline-offset:-2px;border-radius:8px}
+  .kat{flex:0 0 62px;font-family:"Bricolage Grotesque",sans-serif;font-weight:800;
+    font-size:21px;letter-spacing:-.03em;color:var(--gold);text-align:right;line-height:1}
+  .kat s{display:block;font-family:"IBM Plex Sans",sans-serif;font-size:9px;font-weight:600;
+    letter-spacing:.14em;color:var(--dim);text-decoration:none;margin-top:3px}
+  .hit .mid2{flex:1;min-width:0}
+  .hit .mid2 b{display:block;font-family:"IBM Plex Mono",monospace;font-size:15px;font-weight:600}
+  .hit .mid2 small{color:var(--dim);font-size:12px;font-family:"IBM Plex Mono",monospace}
+  .hit .rt{flex:0 0 auto;text-align:right;font-family:"IBM Plex Mono",monospace;font-size:13px}
+  .hit .rt small{display:block;color:var(--dim);font-size:11px}
+  .minibar{height:4px;border-radius:3px;background:var(--sell);overflow:hidden;margin-top:5px}
+  .minibar i{display:block;height:100%;background:var(--buy)}
+
   @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -129,136 +144,223 @@
     <h1><span>Binance Futures</span>Taker oranı</h1>
   </header>
 
-  <div class="card">
-    <div class="field">
-      <label for="sym">Sembol</label>
-      <input id="sym" value="BLESSUSDT" autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text">
-    </div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="tek" aria-pressed="true">Tek mum</button>
+    <button data-tab="tara" aria-pressed="false">Tüm piyasa</button>
+    <button data-tab="coin" aria-pressed="false">Tek coin</button>
+  </nav>
 
-    <div class="field">
-      <label>Mum aralığı</label>
-      <div class="chips" id="ivs"></div>
-    </div>
-
-    <div class="field row">
-      <div>
-        <label for="date">Tarih</label>
-        <input type="date" id="date">
+  <!-- ============ SEKME 1: TEK MUM ============ -->
+  <section id="p-tek">
+    <div class="card">
+      <div class="field">
+        <label for="sym">Sembol</label>
+        <input id="sym" value="BLESSUSDT" autocapitalize="characters" autocomplete="off" spellcheck="false">
       </div>
-      <div>
-        <label for="time">Saat (TR)</label>
-        <input type="time" id="time">
+      <div class="field">
+        <label>Mum aralığı</label>
+        <div class="chips" id="ivs"></div>
       </div>
-    </div>
-
-    <div class="field">
-      <label>Hızlı seç</label>
-      <div class="chips">
-        <button class="chip mini" data-back="0">Son mum</button>
-        <button class="chip mini" data-back="15">15 dk önce</button>
-        <button class="chip mini" data-back="60">1 saat önce</button>
-        <button class="chip mini" data-back="1440">Dün</button>
+      <div class="field row">
+        <div><label for="date">Tarih</label><input type="date" id="date"></div>
+        <div><label for="time">Saat (TR)</label><input type="time" id="time"></div>
       </div>
+      <div class="field">
+        <label>Hızlı seç</label>
+        <div class="chips">
+          <button class="chip mini" data-back="0">Son mum</button>
+          <button class="chip mini" data-back="15">15 dk önce</button>
+          <button class="chip mini" data-back="60">1 saat önce</button>
+          <button class="chip mini" data-back="1440">Dün</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="cnt">Mum sayısı</label>
+        <input type="number" id="cnt" value="1" min="1" max="500" inputmode="numeric">
+      </div>
+      <button class="go" id="go">Sorgula</button>
+      <div class="note" id="note" hidden></div>
     </div>
+    <div id="out"></div>
+  </section>
 
-    <div class="field">
-      <label for="cnt">Mum sayısı</label>
-      <input type="number" id="cnt" value="1" min="1" max="500" inputmode="numeric">
+  <!-- ============ SEKME 2: TARAMA ============ -->
+  <section id="p-tara" hidden>
+    <div class="card">
+      <div class="field">
+        <label>Mum aralığı</label>
+        <div class="chips" id="ivs2"></div>
+      </div>
+      <div class="field row">
+        <div><label for="d1">Başlangıç</label><input type="date" id="d1"></div>
+        <div><label for="t1">Saat (TR)</label><input type="time" id="t1"></div>
+      </div>
+      <div class="field row">
+        <div><label for="d2">Bitiş</label><input type="date" id="d2"></div>
+        <div><label for="t2">Saat (TR)</label><input type="time" id="t2"></div>
+      </div>
+      <div class="field">
+        <label>Hazır aralık</label>
+        <div class="chips">
+          <button class="chip mini" data-son="60">Son 1 saat</button>
+          <button class="chip mini" data-son="240">Son 4 saat</button>
+          <button class="chip mini" data-son="720">Son 12 saat</button>
+          <button class="chip mini" data-son="1440">Son 24 saat</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Kaç kat patlama aransın</label>
+        <div class="chips" id="esikler"></div>
+      </div>
+      <div class="field">
+        <label for="minv">En az mum hacmi (USDT)</label>
+        <input type="number" id="minv" value="100000" min="0" step="10000" inputmode="numeric">
+        <div class="hint">Ölü coinlerde 3 işlemlik hacim bile 50 kat görünür. Bu eşik onları eler.</div>
+      </div>
+      <button class="go" id="scan">Taramayı başlat</button>
+      <div class="note" id="note2" hidden></div>
     </div>
+    <div id="out2"></div>
+  </section>
 
-    <button class="go" id="go">Sorgula</button>
-    <div class="note" id="note" hidden></div>
-  </div>
-
-  <div id="out"></div>
+  <!-- ============ SEKME 3: TEK COIN ============ -->
+  <section id="p-coin" hidden>
+    <div class="card">
+      <div class="field">
+        <label for="sym3">Sembol</label>
+        <input id="sym3" value="BTCUSDT" autocapitalize="characters" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="field">
+        <label>Mum aralığı</label>
+        <div class="chips" id="ivs3"></div>
+      </div>
+      <div class="field row">
+        <div><label for="d3">Başlangıç</label><input type="date" id="d3"></div>
+        <div><label for="t3">Saat (TR)</label><input type="time" id="t3"></div>
+      </div>
+      <div class="field row">
+        <div><label for="d4">Bitiş</label><input type="date" id="d4"></div>
+        <div><label for="t4">Saat (TR)</label><input type="time" id="t4"></div>
+      </div>
+      <div class="field">
+        <label>Hazır aralık</label>
+        <div class="chips">
+          <button class="chip mini" data-gun="1">Son 1 gün</button>
+          <button class="chip mini" data-gun="7">Son 7 gün</button>
+          <button class="chip mini" data-gun="30">Son 30 gün</button>
+          <button class="chip mini" data-gun="90">Son 90 gün</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Kaç kat patlama aransın</label>
+        <div class="chips" id="esikler3"></div>
+      </div>
+      <div class="field">
+        <label for="minv3">En az mum hacmi (USDT)</label>
+        <input type="number" id="minv3" value="0" min="0" step="10000" inputmode="numeric">
+        <div class="hint">Tek coinde genelde 0 bırakmak yeterli; taban zaten o coinin kendi geçmişi.</div>
+      </div>
+      <button class="go" id="scan3">Taramayı başlat</button>
+      <div class="note" id="note3" hidden></div>
+    </div>
+    <div id="out3"></div>
+  </section>
 </div>
 
 <script>
-const IV = {"1m":60e3,"3m":180e3,"5m":300e3,"15m":900e3,"30m":18e5,"1h":36e5,"4h":144e5};
-const TR = 3*36e5;                       // Türkiye = UTC+3
-let iv = "1m";
+const IV = {"1m":60e3,"3m":180e3,"5m":300e3,"15m":900e3,"30m":18e5,"1h":36e5,
+            "2h":72e5,"4h":144e5,"1d":864e5};
+const TR = 3*36e5;
+const API = "https://fapi.binance.com/fapi/v1";
+let iv = "1m", iv2 = "5m", esik = 10;
 
-const $ = s => document.querySelector(s);
+const $  = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
 const nf = (n,d=2) => new Intl.NumberFormat("tr-TR",{minimumFractionDigits:d,maximumFractionDigits:d}).format(n);
 const pf = n => nf(n,2)+"%";
+const kisa = n => n>=1e9 ? nf(n/1e9,1)+" Mr" : n>=1e6 ? nf(n/1e6,1)+" Mn" : n>=1e3 ? nf(n/1e3,0)+" B" : nf(n,0);
+const iso   = ms => new Date(ms+TR).toISOString();
+const hhmm  = ms => iso(ms).slice(11,16);
+const trStr = ms => { const [y,m,d]=iso(ms).slice(0,10).split("-"); return `${d}.${m}.${y} ${hhmm(ms)}`; };
+const ggaa  = ms => { const [,m,d]=iso(ms).slice(0,10).split("-"); return `${d}.${m}`; };
 
-// aralık çipleri
-$("#ivs").innerHTML = Object.keys(IV).map(k =>
-  `<button class="chip" data-iv="${k}" aria-pressed="${k===iv}">${k}</button>`).join("");
-$("#ivs").onclick = e => {
-  const b = e.target.closest("[data-iv]"); if(!b) return;
-  iv = b.dataset.iv;
-  [...$("#ivs").children].forEach(c => c.setAttribute("aria-pressed", c===b));
+// ---- sekmeler ----
+$("#tabs").onclick = e => {
+  const b = e.target.closest("[data-tab]"); if(!b) return;
+  [...$("#tabs").children].forEach(c => c.setAttribute("aria-pressed", c===b));
+  ["tek","tara","coin"].forEach(k => $("#p-"+k).hidden = b.dataset.tab !== k);
+  window.scrollTo({top:0});
 };
+const sekme = ad => $(`#tabs [data-tab="${ad}"]`).click();
 
-// tarih/saat kutularını TR saatine göre doldur
-function setTR(ms){
-  const t = new Date(ms + TR);
-  $("#date").value = t.toISOString().slice(0,10);
-  $("#time").value = t.toISOString().slice(11,16);
+// ---- çipler ----
+function cipler(kap, liste, secili, sec){
+  $(kap).innerHTML = liste.map(k =>
+    `<button class="chip" data-v="${k.v}" aria-pressed="${k.v==secili}">${k.t}</button>`).join("");
+  $(kap).onclick = e => {
+    const b = e.target.closest("[data-v]"); if(!b) return;
+    [...$(kap).children].forEach(c => c.setAttribute("aria-pressed", c===b));
+    sec(b.dataset.v);
+  };
 }
+cipler("#ivs",  Object.keys(IV).map(k=>({v:k,t:k})), iv,  v => iv = v);
+cipler("#ivs2", ["1m","3m","5m","15m","30m","1h"].map(k=>({v:k,t:k})), iv2, v => iv2 = v);
+cipler("#esikler", [3,5,10,20,50].map(k=>({v:k,t:k+"×"})), esik, v => esik = +v);
+
+// ---- ortak: TR alanlarını doldur ----
+function setTR(dId,tId,ms){
+  const t = iso(ms);
+  $(dId).value = t.slice(0,10);
+  $(tId).value = t.slice(11,16);
+}
+function okuTR(dId,tId){
+  const [y,m,d] = ($(dId).value||"").split("-").map(Number);
+  const [hh,mm] = ($(tId).value||"").split(":").map(Number);
+  if(!y || isNaN(hh)) return null;
+  return Date.UTC(y, m-1, d, hh, mm) - TR;
+}
+
+/* =================== SEKME 1 =================== */
 function backTo(min){
   const step = IV[iv];
-  const base = min===0 ? Math.floor((Date.now()-step)/step)*step : Date.now()-min*60e3;
-  setTR(base);
+  setTR("#date","#time", min===0 ? Math.floor((Date.now()-step)/step)*step : Date.now()-min*60e3);
 }
-document.querySelectorAll("[data-back]").forEach(b =>
-  b.onclick = () => backTo(+b.dataset.back));
+$$("[data-back]").forEach(b => b.onclick = () => backTo(+b.dataset.back));
 backTo(0);
 
-// TR tarih+saat -> {ham UTC ms, mum sınırına hizalanmış ms}
-function girilenMs(){
-  const [y,m,d] = ($("#date").value||"").split("-").map(Number);
-  const [hh,mm] = ($("#time").value||"").split(":").map(Number);
-  if(!y || isNaN(hh)) return null;
-  const raw = Date.UTC(y, m-1, d, hh, mm) - TR;
-  return { raw, st: Math.floor(raw/IV[iv])*IV[iv] };
-}
-
-$("#go").onclick = sorgula;
+$("#go").onclick = () => sorgula();
 
 async function sorgula(){
-  const sym = $("#sym").value.trim().toUpperCase() || "BLESSUSDT";
+  const sym = ($("#sym").value.trim().toUpperCase()) || "BLESSUSDT";
   $("#sym").value = sym;
   const note = $("#note");
-  const g = girilenMs();
-  if(!g){ note.hidden=false; note.textContent="Tarih ve saati doldurun."; return; }
-  const st = g.st;
-
-  note.hidden = (g.raw === st);
-  if(g.raw !== st) note.textContent = `Saat ${iv} mum sınırına hizalandı → ${hhmm(st)}`;
+  const raw = okuTR("#date","#time");
+  if(raw === null){ note.hidden=false; note.textContent="Tarih ve saati doldurun."; return; }
+  const st = Math.floor(raw/IV[iv])*IV[iv];
+  note.hidden = (raw === st);
+  if(raw !== st) note.textContent = `Saat ${iv} mum sınırına hizalandı → ${hhmm(st)}`;
 
   const n = Math.min(500, Math.max(1, +$("#cnt").value || 1));
   $("#go").disabled = true;
   $("#out").innerHTML = `<div class="card skeleton">Sorgulanıyor…</div>`;
-
-  const url = `https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${iv}&startTime=${st}&limit=${n}`;
   try{
-    const r = await fetch(url);
-    const d = await r.json();
-    if(!Array.isArray(d)) return hata(`Binance: ${d.msg || "istek reddedildi"}`,
-      d.code === -1121 ? "Sembolü kontrol edin (örn. BTCUSDT)." : "");
-    if(!d.length) return hata("Bu tarihte veri yok.",
+    const d = await (await fetch(`${API}/klines?symbol=${sym}&interval=${iv}&startTime=${st}&limit=${n}`)).json();
+    if(!Array.isArray(d)) return hata("#out", `Binance: ${d.msg||"istek reddedildi"}`,
+      d.code===-1121 ? "Sembolü kontrol edin (örn. BTCUSDT)." : "");
+    if(!d.length) return hata("#out","Bu tarihte veri yok.",
       "Sembol o zaman listelenmemiş ya da tarih gelecekte olabilir.");
-    ciz(sym, d.map(parse));
+    const m = d.map(parse);
+    m.length === 1 ? tek(sym,m[0]) : coklu(sym,m);
   }catch(e){
-    hata("Binance'e ulaşılamadı.",
-      "İnternet bağlantınızı kontrol edin. Bağlantı varsa Binance erişimi engellenmiş olabilir.");
+    hata("#out","Binance'e ulaşılamadı.","İnternet bağlantınızı kontrol edin.");
   }finally{ $("#go").disabled = false; }
 }
 
-const parse = k => ({
-  t:+k[0], o:+k[1], h:+k[2], l:+k[3], c:+k[4],
-  vol:+k[5], qvol:+k[7], n:+k[8], bBase:+k[9], bQuote:+k[10]
-});
+const parse = k => ({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],
+  vol:+k[5],qvol:+k[7],n:+k[8],bBase:+k[9],bQuote:+k[10]});
 
-const iso   = ms => new Date(ms+TR).toISOString();          // TR saatini UTC gibi okuruz
-const hhmm  = ms => iso(ms).slice(11,16);
-const trStr = ms => { const [y,m,d] = iso(ms).slice(0,10).split("-");
-                      return `${d}.${m}.${y} ${hhmm(ms)}`; };
-
-function hata(t, alt){
-  $("#out").innerHTML = `<div class="card err"><div class="msg"><b>${t}</b><br>${alt||""}</div></div>`;
+function hata(sel,t,alt){
+  $(sel).innerHTML = `<div class="card err"><div class="msg"><b>${t}</b><br>${alt||""}</div></div>`;
 }
 
 function terazi(pct){
@@ -272,18 +374,10 @@ function terazi(pct){
   </div>`;
 }
 
-function ciz(sym, m){
-  if(m.length === 1) return tek(sym, m[0]);
-  return coklu(sym, m);
-}
-
-function tek(sym, k){
-  const sBase = k.vol - k.bBase, sQ = k.qvol - k.bQuote;
-  const pct  = k.vol  ? k.bBase/k.vol*100   : 0;
-  const pctQ = k.qvol ? k.bQuote/k.qvol*100 : 0;
-  const delta = k.bQuote - sQ;
-  const chg = k.o ? (k.c-k.o)/k.o*100 : 0;
-
+function tek(sym,k){
+  const sBase=k.vol-k.bBase, sQ=k.qvol-k.bQuote;
+  const pct = k.vol?k.bBase/k.vol*100:0, pctQ = k.qvol?k.bQuote/k.qvol*100:0;
+  const delta = k.bQuote-sQ, chg = k.o?(k.c-k.o)/k.o*100:0;
   $("#out").innerHTML = `<div class="card">
     <div class="head">
       <div class="sym">${sym}<span style="color:var(--dim);font-size:13px">.P · ${iv}</span></div>
@@ -309,16 +403,14 @@ function tek(sym, k){
   </div>`;
 }
 
-function coklu(sym, m){
-  let cvd = 0, vol = 0, bBase = 0, qvol = 0, bQuote = 0;
-  const rows = m.map(k => {
-    const d = k.bQuote - (k.qvol - k.bQuote);
-    cvd += d; vol += k.vol; bBase += k.bBase; qvol += k.qvol; bQuote += k.bQuote;
-    return {t:k.t, c:k.c, d, cvd, pct: k.vol ? k.bBase/k.vol*100 : 0};
+function coklu(sym,m){
+  let cvd=0,vol=0,bBase=0,qvol=0,bQuote=0;
+  const rows = m.map(k=>{
+    const d = k.bQuote-(k.qvol-k.bQuote);
+    cvd+=d; vol+=k.vol; bBase+=k.bBase; qvol+=k.qvol; bQuote+=k.bQuote;
+    return {t:k.t,c:k.c,d,cvd,pct:k.vol?k.bBase/k.vol*100:0};
   });
-  const pct  = vol  ? bBase/vol*100   : 0;
-  const pctQ = qvol ? bQuote/qvol*100 : 0;
-
+  const pct = vol?bBase/vol*100:0, pctQ = qvol?bQuote/qvol*100:0;
   $("#out").innerHTML = `<div class="card">
     <div class="head">
       <div class="sym">${sym}<span style="color:var(--dim);font-size:13px">.P · ${iv} · ${m.length} mum</span></div>
@@ -335,37 +427,299 @@ function coklu(sym, m){
     <div class="sub">Mum mum</div>
     <div class="tape"><table>
       <thead><tr><td>Saat</td><td>Kapanış</td><td>Al %</td><td>CVD</td></tr></thead>
-      <tbody>${rows.map(r => `<tr>
-        <td>${hhmm(r.t)}</td><td>${r.c}</td>
+      <tbody>${rows.map(r=>`<tr><td>${hhmm(r.t)}</td><td>${r.c}</td>
         <td class="${r.pct>=50?'up':'down'}">${nf(r.pct)}</td>
         <td class="${r.cvd>=0?'up':'down'}">${nf(r.cvd,0)}</td></tr>`).join("")}
       </tbody></table></div>
   </div>`;
 }
 
-// delta sütunları + CVD çizgisi
 function grafik(rows){
-  const W = 500, H = 150, P = 4;
-  const dm = Math.max(...rows.map(r => Math.abs(r.d)), 1);
-  const cs = rows.map(r => r.cvd), lo = Math.min(0,...cs), hi = Math.max(0,...cs);
+  const W=500,H=150,P=4;
+  const dm = Math.max(...rows.map(r=>Math.abs(r.d)),1);
+  const cs = rows.map(r=>r.cvd), lo=Math.min(0,...cs), hi=Math.max(0,...cs);
   const bw = W/rows.length;
-  const bars = rows.map((r,i) => {
-    const h = Math.abs(r.d)/dm * (H/2 - P);
-    const y = r.d >= 0 ? H/2 - h : H/2;
-    return `<rect x="${(i*bw+bw*0.15).toFixed(1)}" y="${y.toFixed(1)}"
-      width="${(bw*0.7).toFixed(1)}" height="${Math.max(h,1).toFixed(1)}"
-      fill="var(--${r.d>=0?'buy':'sell'})" opacity=".38"/>`;
+  const bars = rows.map((r,i)=>{
+    const h=Math.abs(r.d)/dm*(H/2-P), y=r.d>=0?H/2-h:H/2;
+    return `<rect x="${(i*bw+bw*0.15).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw*0.7).toFixed(1)}"
+      height="${Math.max(h,1).toFixed(1)}" fill="var(--${r.d>=0?'buy':'sell'})" opacity=".38"/>`;
   }).join("");
-  const sc = v => H - P - (v-lo)/((hi-lo)||1) * (H-2*P);
-  const line = rows.map((r,i) => `${(i*bw+bw/2).toFixed(1)},${sc(r.cvd).toFixed(1)}`).join(" ");
+  const sc = v => H-P-(v-lo)/((hi-lo)||1)*(H-2*P);
+  const line = rows.map((r,i)=>`${(i*bw+bw/2).toFixed(1)},${sc(r.cvd).toFixed(1)}`).join(" ");
   const last = rows[rows.length-1].cvd;
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:150px;margin-bottom:12px">
     <line x1="0" y1="${sc(0)}" x2="${W}" y2="${sc(0)}" stroke="var(--line)" stroke-width="1"/>
     ${bars}
     <polyline points="${line}" fill="none" stroke="var(--${last>=0?'buy':'sell'})"
-      stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-  </svg>`;
+      stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
 }
+
+/* =================== SEKME 2: TARAMA =================== */
+const TABAN = 96;       // patlama öncesi kaç mumun medyanı referans alınsın
+const ESZAMANLI = 6;    // aynı anda kaç istek
+let semboller = null, duruyor = false, calisiyor = false;
+
+function sonAralik(dk){
+  const step = IV[iv2];
+  const en = Math.floor(Date.now()/step)*step;
+  setTR("#d2","#t2", en);
+  setTR("#d1","#t1", en - dk*60e3);
+}
+$$("[data-son]").forEach(b => b.onclick = () => sonAralik(+b.dataset.son));
+sonAralik(240);
+
+$("#scan").onclick = () => calisiyor ? (duruyor = true) : tara();
+
+async function sembolleriAl(){
+  if(semboller) return semboller;
+  const d = await (await fetch(`${API}/exchangeInfo`)).json();
+  semboller = d.symbols
+    .filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT")
+    .map(s => s.symbol);
+  return semboller;
+}
+
+const medyan = a => { const s=[...a].sort((x,y)=>x-y); const m=s.length>>1;
+  return s.length%2 ? s[m] : (s[m-1]+s[m])/2; };
+
+async function tara(){
+  const note = $("#note2"); note.hidden = true;
+  const step = IV[iv2];
+  let a = okuTR("#d1","#t1"), b = okuTR("#d2","#t2");
+  if(a === null || b === null){ note.hidden=false; note.textContent="Başlangıç ve bitişi doldurun."; return; }
+  a = Math.floor(a/step)*step; b = Math.ceil(b/step)*step;
+  if(b <= a){ note.hidden=false; note.textContent="Bitiş, başlangıçtan sonra olmalı."; return; }
+
+  const pencere = Math.round((b-a)/step);
+  if(pencere > 400){
+    note.hidden=false;
+    note.textContent=`Bu aralık ${iv2} mumla ${pencere} mum eder. Aralığı kısaltın ya da daha büyük mum seçin.`;
+    return;
+  }
+  const taban = Math.min(TABAN, 500-pencere);
+  const minv = Math.max(0, +$("#minv").value || 0);
+
+  calisiyor = true; duruyor = false;
+  $("#scan").textContent = "Durdur"; $("#scan").classList.add("stop");
+
+  let liste;
+  try{ liste = await sembolleriAl(); }
+  catch(e){ bitir(); return hata("#out2","Sembol listesi alınamadı.","Bağlantınızı kontrol edin."); }
+
+  const bulunan = [];
+  let done = 0;
+  const ekran = () => {
+    const y = Math.round(done/liste.length*100);
+    $("#out2").innerHTML = `<div class="card">
+      <div class="prog"><i style="width:${y}%"></i></div>
+      <div class="progtxt">${done} / ${liste.length} sembol · ${bulunan.length} bulgu</div>
+      ${bulunan.length ? sonucListesi(bulunan, false, iv2) : ""}
+    </div>`;
+  };
+  ekran();
+
+  const kuyruk = [...liste];
+  async function isci(){
+    while(kuyruk.length && !duruyor){
+      const sym = kuyruk.pop();
+      try{
+        const url = `${API}/klines?symbol=${sym}&interval=${iv2}`
+                  + `&startTime=${a - taban*step}&endTime=${b-1}&limit=${taban+pencere}`;
+        const r = await fetch(url);
+        if(r.status === 429 || r.status === 418){ await bekle(3000); kuyruk.push(sym); continue; }
+        const d = await r.json();
+        if(Array.isArray(d) && d.length > taban+2){
+          const k = d.map(parse);
+          const ref = medyan(k.slice(0, taban).map(x => x.qvol));
+          if(ref > 0){
+            for(const c of k.slice(taban)){
+              const kat = c.qvol/ref;
+              if(kat >= esik && c.qvol >= minv){
+                bulunan.push({sym, t:c.t, kat, qvol:c.qvol, ref,
+                  chg: c.o ? (c.c-c.o)/c.o*100 : 0,
+                  pct: c.vol ? c.bBase/c.vol*100 : 0});
+              }
+            }
+          }
+        }
+      }catch(e){ /* tek sembol atlanır */ }
+      done++;
+      if(done % 4 === 0) ekran();
+    }
+  }
+  await Promise.all([...Array(ESZAMANLI)].map(isci));
+
+  bitir();
+  bulunan.sort((x,y) => y.kat - x.kat);
+  $("#out2").innerHTML = bulunan.length
+    ? `<div class="card">
+         <div class="head">
+           <div class="sym">${bulunan.length} patlama</div>
+           <div class="when">${trStr(a)}<br>→ ${hhmm(b)} · ${iv2}</div>
+         </div>
+         <div class="hint" style="margin:0 0 6px">
+           Kat = mumun hacmi ÷ öncesindeki ${taban} mumun medyan hacmi.
+           Satıra dokunun, tek mum sekmesinde açılsın.</div>
+         ${sonucListesi(bulunan, true, iv2)}
+       </div>`
+    : `<div class="card skeleton">${duruyor ? "Tarama durduruldu." :
+        `${esik}× ve üzeri patlama bulunamadı. Eşiği düşürüp tekrar deneyin.`}</div>`;
+}
+
+function bitir(){
+  calisiyor = false; duruyor = false;
+  $("#scan").textContent = "Taramayı başlat"; $("#scan").classList.remove("stop");
+}
+const bekle = ms => new Promise(r => setTimeout(r, ms));
+
+function sonucListesi(b, tam, aralik){
+  const g = [...b].sort((x,y)=>y.kat-x.kat).slice(0, tam?150:5);
+  return g.map(h => `<button class="hit" data-sym="${h.sym}" data-t="${h.t}" data-iv="${aralik}">
+      <div class="kat">${h.kat>=100?Math.round(h.kat):nf(h.kat,1)}×<s>KAT</s></div>
+      <div class="mid2">
+        <b>${h.sym.replace("USDT","")}<span style="color:var(--dim)">USDT</span></b>
+        <small>${ggaa(h.t)} ${hhmm(h.t)} · ${kisa(h.qvol)} USDT</small>
+        <div class="minibar"><i style="width:${h.pct}%"></i></div>
+      </div>
+      <div class="rt"><span class="${h.chg>=0?'up':'down'}">${h.chg>=0?'+':''}${nf(h.chg,1)}%</span>
+        <small>al ${nf(h.pct,0)}%</small></div>
+    </button>`).join("");
+}
+
+/* =================== SEKME 3: TEK COIN =================== */
+const AZAMI = 20000;    // tek taramada en fazla mum
+let iv3 = "15m", esik3 = 10, duruyor3 = false, calisiyor3 = false;
+
+cipler("#ivs3", ["1m","5m","15m","30m","1h","4h","1d"].map(k=>({v:k,t:k})), iv3, v => iv3 = v);
+cipler("#esikler3", [3,5,10,20,50].map(k=>({v:k,t:k+"×"})), esik3, v => esik3 = +v);
+
+function sonGun(g){
+  const step = IV[iv3];
+  const en = Math.floor(Date.now()/step)*step;
+  setTR("#d4","#t4", en);
+  setTR("#d3","#t3", en - g*864e5);
+}
+$$("[data-gun]").forEach(b => b.onclick = () => sonGun(+b.dataset.gun));
+sonGun(7);
+
+$("#scan3").onclick = () => calisiyor3 ? (duruyor3 = true) : taraCoin();
+
+// startTime→endTime arasını 1500'lük sayfalarla indirir
+async function mumlariIndir(sym, interval, from, to, ilerle){
+  const step = IV[interval], hepsi = [];
+  let cur = from;
+  while(cur < to && !duruyor3 && hepsi.length < AZAMI){
+    const r = await fetch(`${API}/klines?symbol=${sym}&interval=${interval}`
+                        + `&startTime=${cur}&endTime=${to-1}&limit=1500`);
+    if(r.status === 429 || r.status === 418){ await bekle(3000); continue; }
+    const d = await r.json();
+    if(!Array.isArray(d)) throw new Error(d.msg || "istek reddedildi");
+    if(!d.length) break;
+    hepsi.push(...d.map(parse));
+    ilerle(hepsi.length);
+    if(d.length < 1500) break;
+    cur = hepsi[hepsi.length-1].t + step;
+  }
+  return hepsi;
+}
+
+async function taraCoin(){
+  const note = $("#note3"); note.hidden = true;
+  const sym = ($("#sym3").value.trim().toUpperCase()) || "BTCUSDT";
+  $("#sym3").value = sym;
+  const step = IV[iv3];
+  let a = okuTR("#d3","#t3"), b = okuTR("#d4","#t4");
+  if(a === null || b === null){ note.hidden=false; note.textContent="Başlangıç ve bitişi doldurun."; return; }
+  a = Math.floor(a/step)*step; b = Math.ceil(b/step)*step;
+  if(b <= a){ note.hidden=false; note.textContent="Bitiş, başlangıçtan sonra olmalı."; return; }
+
+  const pencere = Math.round((b-a)/step);
+  if(pencere > AZAMI){
+    note.hidden=false;
+    note.textContent = `Bu aralık ${iv3} mumla ${nf(pencere,0)} mum eder; sınır ${nf(AZAMI,0)}. `
+                     + `Aralığı kısaltın ya da daha büyük mum seçin.`;
+    return;
+  }
+  const minv = Math.max(0, +$("#minv3").value || 0);
+
+  calisiyor3 = true; duruyor3 = false;
+  $("#scan3").textContent = "Durdur"; $("#scan3").classList.add("stop");
+
+  const durum = (txt, yuzde) => {
+    $("#out3").innerHTML = `<div class="card">
+      <div class="prog"><i style="width:${yuzde}%"></i></div>
+      <div class="progtxt">${txt}</div></div>`;
+  };
+  durum("Mumlar indiriliyor…", 3);
+
+  let k;
+  try{
+    k = await mumlariIndir(sym, iv3, a - TABAN*step, b,
+          n => durum(`${nf(n,0)} mum indirildi`, Math.min(92, n/(pencere+TABAN)*100)));
+  }catch(e){
+    bitir3();
+    return hata("#out3", `Binance: ${e.message}`,
+      e.message.includes("symbol") ? "Sembolü kontrol edin (örn. BTCUSDT)." : "");
+  }
+  if(duruyor3 || k.length < 10){
+    bitir3();
+    return hata("#out3", duruyor3 ? "Tarama durduruldu." : "Yeterli veri yok.",
+      duruyor3 ? "" : "Sembol o tarihlerde işlem görmüyor olabilir.");
+  }
+
+  durum("Hesaplanıyor…", 96);
+  await bekle(20);   // ilerleme çubuğunun çizilmesi için
+
+  // kayan medyan: her mumu kendisinden önceki TABAN mumla kıyasla
+  const q = k.map(x => x.qvol);
+  const bulunan = [];
+  for(let i = TABAN; i < k.length; i++){
+    const c = k[i];
+    if(c.t < a) continue;
+    const ref = medyan(q.slice(i-TABAN, i));
+    if(ref <= 0) continue;
+    const kat = c.qvol/ref;
+    if(kat >= esik3 && c.qvol >= minv){
+      bulunan.push({sym, t:c.t, kat, qvol:c.qvol, ref,
+        chg: c.o ? (c.c-c.o)/c.o*100 : 0,
+        pct: c.vol ? c.bBase/c.vol*100 : 0});
+    }
+  }
+  bitir3();
+
+  const tarandi = k.filter(x => x.t >= a).length;
+  $("#out3").innerHTML = bulunan.length
+    ? `<div class="card">
+         <div class="head">
+           <div class="sym">${bulunan.length} patlama
+             <span style="color:var(--dim);font-size:13px">/ ${nf(tarandi,0)} mum</span></div>
+           <div class="when">${trStr(a)}<br>→ ${trStr(b)} · ${iv3}</div>
+         </div>
+         <div class="hint" style="margin:0 0 6px">
+           Kat = mumun hacmi ÷ kendisinden önceki ${TABAN} mumun medyan hacmi.
+           Satıra dokunun, tek mum sekmesinde açılsın.</div>
+         ${sonucListesi(bulunan, true, iv3)}
+       </div>`
+    : `<div class="card skeleton">${nf(tarandi,0)} mum tarandı, ${esik3}× ve üzeri patlama yok.
+        Eşiği düşürüp tekrar deneyin.</div>`;
+}
+
+function bitir3(){
+  calisiyor3 = false; duruyor3 = false;
+  $("#scan3").textContent = "Taramayı başlat"; $("#scan3").classList.remove("stop");
+}
+
+// bulguya dokununca tek mum sekmesinde aç
+document.addEventListener("click", e => {
+  const h = e.target.closest(".hit"); if(!h) return;
+  iv = h.dataset.iv || iv2;
+  cipler("#ivs", Object.keys(IV).map(k=>({v:k,t:k})), iv, v => iv = v);
+  $("#sym").value = h.dataset.sym;
+  $("#cnt").value = 1;
+  setTR("#date","#time", +h.dataset.t);
+  sekme("tek");
+  sorgula();
+});
 </script>
 </body>
 </html>
