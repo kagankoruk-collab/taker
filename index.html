@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101728">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Taker Oranı — Binance Futures</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#101728; --panel:#18203A; --panel2:#212B4A; --line:#2E3A5E;
+    --text:#E6EAF5; --dim:#8C97BC;
+    --buy:#3DDC97; --sell:#FF6B81; --gold:#F5C451;
+    --r:14px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(120% 60% at 50% 0%, #1A2444 0%, var(--ink) 60%) fixed,
+      var(--ink);
+    color:var(--text);
+    font-family:"IBM Plex Sans",system-ui,-apple-system,sans-serif;
+    font-size:16px; line-height:1.45;
+    padding:18px 14px calc(34px + env(safe-area-inset-bottom));
+  }
+  .wrap{max-width:540px;margin:0 auto}
+
+  header{margin-bottom:18px}
+  h1{
+    font-family:"Bricolage Grotesque",system-ui,sans-serif;
+    font-weight:800; font-size:26px; line-height:1.05; letter-spacing:-.02em;
+    margin:0;
+  }
+  h1 span{display:block;color:var(--dim);font-weight:600;font-size:13px;
+    letter-spacing:.14em;text-transform:uppercase;margin-bottom:6px}
+
+  .card{
+    background:var(--panel); border:1px solid var(--line);
+    border-radius:var(--r); padding:16px; margin-bottom:14px;
+  }
+  label{display:block;font-size:12px;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--dim);font-weight:600;margin:0 0 7px}
+  input{
+    width:100%; background:var(--panel2); border:1px solid var(--line);
+    color:var(--text); border-radius:10px; padding:13px 12px; font-size:17px;
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+  }
+  input:focus{outline:2px solid var(--buy);outline-offset:1px;border-color:transparent}
+  .row{display:flex;gap:10px}
+  .row>div{flex:1;min-width:0}
+  .field{margin-bottom:14px}
+  .field:last-child{margin-bottom:0}
+
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{
+    flex:1 0 auto; min-width:56px; text-align:center;
+    background:var(--panel2); border:1px solid var(--line); color:var(--dim);
+    border-radius:10px; padding:11px 4px; font-size:15px; font-weight:600;
+    font-family:"IBM Plex Mono",monospace; cursor:pointer;
+  }
+  .chip[aria-pressed="true"]{background:var(--text);color:var(--ink);border-color:var(--text)}
+  .chip.mini{padding:8px 10px;flex:0 0 auto;font-size:13px;min-width:0}
+
+  button.go{
+    width:100%; margin-top:4px; padding:16px; border:0; border-radius:12px;
+    background:var(--buy); color:#06281C; font-size:17px; font-weight:600;
+    font-family:"IBM Plex Sans",sans-serif; cursor:pointer;
+  }
+  button.go:disabled{opacity:.5}
+  button.go:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+
+  .note{font-size:13px;color:var(--gold);margin-top:10px}
+  .err{border-color:var(--sell)}
+  .err .msg{color:var(--sell);font-size:14px}
+
+  /* ---- sonuç ---- */
+  .head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;
+    padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:14px}
+  .sym{font-family:"Bricolage Grotesque",sans-serif;font-weight:800;font-size:20px}
+  .when{font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--dim);text-align:right}
+
+  /* signature: terazi çubuğu */
+  .scale{margin:6px 0 4px}
+  .scale .nums{display:flex;justify-content:space-between;align-items:flex-end;
+    font-family:"IBM Plex Mono",monospace;margin-bottom:6px}
+  .scale .nums b{font-size:30px;font-weight:600;letter-spacing:-.02em;line-height:1}
+  .scale .nums small{display:block;font-size:11px;letter-spacing:.12em;color:var(--dim);
+    text-transform:uppercase;font-family:"IBM Plex Sans",sans-serif;margin-bottom:4px}
+  .bar{position:relative;height:22px;border-radius:6px;overflow:hidden;background:var(--sell)}
+  .bar i{position:absolute;inset:0 auto 0 0;background:var(--buy);
+    transition:width .45s cubic-bezier(.2,.8,.2,1)}
+  .bar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--text);
+    transform:translateX(-1px);transition:left .45s cubic-bezier(.2,.8,.2,1)}
+  .mid{position:relative;height:12px;margin-top:2px}
+  .mid s{position:absolute;top:0;left:50%;width:1px;height:6px;background:var(--line);
+    text-decoration:none}
+  .mid em{position:absolute;top:5px;left:50%;transform:translateX(-50%);
+    font-size:10px;color:var(--dim);font-style:normal;letter-spacing:.1em}
+
+  table{width:100%;border-collapse:collapse;font-family:"IBM Plex Mono",monospace;font-size:14px}
+  td{padding:7px 0;border-bottom:1px solid var(--line)}
+  td:last-child{text-align:right}
+  tr:last-child td{border-bottom:0}
+  td.k{color:var(--dim);font-family:"IBM Plex Sans",sans-serif;font-size:13px}
+  .up{color:var(--buy)} .down{color:var(--sell)}
+
+  .sub{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);
+    font-weight:600;margin:18px 0 8px}
+
+  .tape{max-height:320px;overflow:auto;-webkit-overflow-scrolling:touch}
+  .tape table{font-size:13px}
+  .tape thead td{position:sticky;top:0;background:var(--panel);color:var(--dim);
+    font-size:11px;letter-spacing:.06em}
+  svg{display:block;width:100%;height:auto}
+
+  .skeleton{color:var(--dim);text-align:center;padding:26px 0;font-size:14px}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1><span>Binance Futures</span>Taker oranı</h1>
+  </header>
+
+  <div class="card">
+    <div class="field">
+      <label for="sym">Sembol</label>
+      <input id="sym" value="BLESSUSDT" autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text">
+    </div>
+
+    <div class="field">
+      <label>Mum aralığı</label>
+      <div class="chips" id="ivs"></div>
+    </div>
+
+    <div class="field row">
+      <div>
+        <label for="date">Tarih</label>
+        <input type="date" id="date">
+      </div>
+      <div>
+        <label for="time">Saat (TR)</label>
+        <input type="time" id="time">
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Hızlı seç</label>
+      <div class="chips">
+        <button class="chip mini" data-back="0">Son mum</button>
+        <button class="chip mini" data-back="15">15 dk önce</button>
+        <button class="chip mini" data-back="60">1 saat önce</button>
+        <button class="chip mini" data-back="1440">Dün</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="cnt">Mum sayısı</label>
+      <input type="number" id="cnt" value="1" min="1" max="500" inputmode="numeric">
+    </div>
+
+    <button class="go" id="go">Sorgula</button>
+    <div class="note" id="note" hidden></div>
+  </div>
+
+  <div id="out"></div>
+</div>
+
+<script>
+const IV = {"1m":60e3,"3m":180e3,"5m":300e3,"15m":900e3,"30m":18e5,"1h":36e5,"4h":144e5};
+const TR = 3*36e5;                       // Türkiye = UTC+3
+let iv = "1m";
+
+const $ = s => document.querySelector(s);
+const nf = (n,d=2) => new Intl.NumberFormat("tr-TR",{minimumFractionDigits:d,maximumFractionDigits:d}).format(n);
+const pf = n => nf(n,2)+"%";
+
+// aralık çipleri
+$("#ivs").innerHTML = Object.keys(IV).map(k =>
+  `<button class="chip" data-iv="${k}" aria-pressed="${k===iv}">${k}</button>`).join("");
+$("#ivs").onclick = e => {
+  const b = e.target.closest("[data-iv]"); if(!b) return;
+  iv = b.dataset.iv;
+  [...$("#ivs").children].forEach(c => c.setAttribute("aria-pressed", c===b));
+};
+
+// tarih/saat kutularını TR saatine göre doldur
+function setTR(ms){
+  const t = new Date(ms + TR);
+  $("#date").value = t.toISOString().slice(0,10);
+  $("#time").value = t.toISOString().slice(11,16);
+}
+function backTo(min){
+  const step = IV[iv];
+  const base = min===0 ? Math.floor((Date.now()-step)/step)*step : Date.now()-min*60e3;
+  setTR(base);
+}
+document.querySelectorAll("[data-back]").forEach(b =>
+  b.onclick = () => backTo(+b.dataset.back));
+backTo(0);
+
+// TR tarih+saat -> {ham UTC ms, mum sınırına hizalanmış ms}
+function girilenMs(){
+  const [y,m,d] = ($("#date").value||"").split("-").map(Number);
+  const [hh,mm] = ($("#time").value||"").split(":").map(Number);
+  if(!y || isNaN(hh)) return null;
+  const raw = Date.UTC(y, m-1, d, hh, mm) - TR;
+  return { raw, st: Math.floor(raw/IV[iv])*IV[iv] };
+}
+
+$("#go").onclick = sorgula;
+
+async function sorgula(){
+  const sym = $("#sym").value.trim().toUpperCase() || "BLESSUSDT";
+  $("#sym").value = sym;
+  const note = $("#note");
+  const g = girilenMs();
+  if(!g){ note.hidden=false; note.textContent="Tarih ve saati doldurun."; return; }
+  const st = g.st;
+
+  note.hidden = (g.raw === st);
+  if(g.raw !== st) note.textContent = `Saat ${iv} mum sınırına hizalandı → ${hhmm(st)}`;
+
+  const n = Math.min(500, Math.max(1, +$("#cnt").value || 1));
+  $("#go").disabled = true;
+  $("#out").innerHTML = `<div class="card skeleton">Sorgulanıyor…</div>`;
+
+  const url = `https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${iv}&startTime=${st}&limit=${n}`;
+  try{
+    const r = await fetch(url);
+    const d = await r.json();
+    if(!Array.isArray(d)) return hata(`Binance: ${d.msg || "istek reddedildi"}`,
+      d.code === -1121 ? "Sembolü kontrol edin (örn. BTCUSDT)." : "");
+    if(!d.length) return hata("Bu tarihte veri yok.",
+      "Sembol o zaman listelenmemiş ya da tarih gelecekte olabilir.");
+    ciz(sym, d.map(parse));
+  }catch(e){
+    hata("Binance'e ulaşılamadı.",
+      "İnternet bağlantınızı kontrol edin. Bağlantı varsa Binance erişimi engellenmiş olabilir.");
+  }finally{ $("#go").disabled = false; }
+}
+
+const parse = k => ({
+  t:+k[0], o:+k[1], h:+k[2], l:+k[3], c:+k[4],
+  vol:+k[5], qvol:+k[7], n:+k[8], bBase:+k[9], bQuote:+k[10]
+});
+
+const iso   = ms => new Date(ms+TR).toISOString();          // TR saatini UTC gibi okuruz
+const hhmm  = ms => iso(ms).slice(11,16);
+const trStr = ms => { const [y,m,d] = iso(ms).slice(0,10).split("-");
+                      return `${d}.${m}.${y} ${hhmm(ms)}`; };
+
+function hata(t, alt){
+  $("#out").innerHTML = `<div class="card err"><div class="msg"><b>${t}</b><br>${alt||""}</div></div>`;
+}
+
+function terazi(pct){
+  return `<div class="scale">
+    <div class="nums">
+      <div><small>Taker al</small><b class="up">${pf(pct)}</b></div>
+      <div style="text-align:right"><small>Taker sat</small><b class="down">${pf(100-pct)}</b></div>
+    </div>
+    <div class="bar"><i style="width:${pct}%"></i><u style="left:${pct}%"></u></div>
+    <div class="mid"><s></s><em>50</em></div>
+  </div>`;
+}
+
+function ciz(sym, m){
+  if(m.length === 1) return tek(sym, m[0]);
+  return coklu(sym, m);
+}
+
+function tek(sym, k){
+  const sBase = k.vol - k.bBase, sQ = k.qvol - k.bQuote;
+  const pct  = k.vol  ? k.bBase/k.vol*100   : 0;
+  const pctQ = k.qvol ? k.bQuote/k.qvol*100 : 0;
+  const delta = k.bQuote - sQ;
+  const chg = k.o ? (k.c-k.o)/k.o*100 : 0;
+
+  $("#out").innerHTML = `<div class="card">
+    <div class="head">
+      <div class="sym">${sym}<span style="color:var(--dim);font-size:13px">.P · ${iv}</span></div>
+      <div class="when">${trStr(k.t)}<br>Türkiye saati</div>
+    </div>
+    ${terazi(pct)}
+    <div class="sub">Fiyat</div>
+    <table>
+      <tr><td class="k">Açılış → Kapanış</td><td>${k.o} → ${k.c}
+        <span class="${chg>=0?'up':'down'}">(${chg>=0?'+':''}${nf(chg)}%)</span></td></tr>
+      <tr><td class="k">Yüksek / Düşük</td><td>${k.h} / ${k.l}</td></tr>
+      <tr><td class="k">İşlem sayısı</td><td>${nf(k.n,0)}</td></tr>
+    </table>
+    <div class="sub">Hacim dağılımı</div>
+    <table>
+      <tr><td class="k">Toplam (coin)</td><td>${nf(k.vol,4)}</td></tr>
+      <tr><td class="k">Alan / satan (coin)</td><td><span class="up">${nf(k.bBase,4)}</span> / <span class="down">${nf(sBase,4)}</span></td></tr>
+      <tr><td class="k">Toplam (USDT)</td><td>${nf(k.qvol)}</td></tr>
+      <tr><td class="k">Alan / satan (USDT)</td><td><span class="up">${nf(k.bQuote)}</span> / <span class="down">${nf(sQ)}</span></td></tr>
+      <tr><td class="k">USDT bazlı alım payı</td><td>${pf(pctQ)}</td></tr>
+      <tr><td class="k">Delta</td><td class="${delta>=0?'up':'down'}">${delta>=0?'+':''}${nf(delta)} USDT</td></tr>
+    </table>
+  </div>`;
+}
+
+function coklu(sym, m){
+  let cvd = 0, vol = 0, bBase = 0, qvol = 0, bQuote = 0;
+  const rows = m.map(k => {
+    const d = k.bQuote - (k.qvol - k.bQuote);
+    cvd += d; vol += k.vol; bBase += k.bBase; qvol += k.qvol; bQuote += k.bQuote;
+    return {t:k.t, c:k.c, d, cvd, pct: k.vol ? k.bBase/k.vol*100 : 0};
+  });
+  const pct  = vol  ? bBase/vol*100   : 0;
+  const pctQ = qvol ? bQuote/qvol*100 : 0;
+
+  $("#out").innerHTML = `<div class="card">
+    <div class="head">
+      <div class="sym">${sym}<span style="color:var(--dim);font-size:13px">.P · ${iv} · ${m.length} mum</span></div>
+      <div class="when">${trStr(m[0].t)}<br>→ ${hhmm(m[m.length-1].t)}</div>
+    </div>
+    ${terazi(pct)}
+    <div class="sub">Kümülatif delta (CVD)</div>
+    ${grafik(rows)}
+    <table>
+      <tr><td class="k">Net CVD</td><td class="${cvd>=0?'up':'down'}">${cvd>=0?'+':''}${nf(cvd)} USDT</td></tr>
+      <tr><td class="k">Toplam hacim</td><td>${nf(qvol)} USDT</td></tr>
+      <tr><td class="k">USDT bazlı alım payı</td><td>${pf(pctQ)}</td></tr>
+    </table>
+    <div class="sub">Mum mum</div>
+    <div class="tape"><table>
+      <thead><tr><td>Saat</td><td>Kapanış</td><td>Al %</td><td>CVD</td></tr></thead>
+      <tbody>${rows.map(r => `<tr>
+        <td>${hhmm(r.t)}</td><td>${r.c}</td>
+        <td class="${r.pct>=50?'up':'down'}">${nf(r.pct)}</td>
+        <td class="${r.cvd>=0?'up':'down'}">${nf(r.cvd,0)}</td></tr>`).join("")}
+      </tbody></table></div>
+  </div>`;
+}
+
+// delta sütunları + CVD çizgisi
+function grafik(rows){
+  const W = 500, H = 150, P = 4;
+  const dm = Math.max(...rows.map(r => Math.abs(r.d)), 1);
+  const cs = rows.map(r => r.cvd), lo = Math.min(0,...cs), hi = Math.max(0,...cs);
+  const bw = W/rows.length;
+  const bars = rows.map((r,i) => {
+    const h = Math.abs(r.d)/dm * (H/2 - P);
+    const y = r.d >= 0 ? H/2 - h : H/2;
+    return `<rect x="${(i*bw+bw*0.15).toFixed(1)}" y="${y.toFixed(1)}"
+      width="${(bw*0.7).toFixed(1)}" height="${Math.max(h,1).toFixed(1)}"
+      fill="var(--${r.d>=0?'buy':'sell'})" opacity=".38"/>`;
+  }).join("");
+  const sc = v => H - P - (v-lo)/((hi-lo)||1) * (H-2*P);
+  const line = rows.map((r,i) => `${(i*bw+bw/2).toFixed(1)},${sc(r.cvd).toFixed(1)}`).join(" ");
+  const last = rows[rows.length-1].cvd;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:150px;margin-bottom:12px">
+    <line x1="0" y1="${sc(0)}" x2="${W}" y2="${sc(0)}" stroke="var(--line)" stroke-width="1"/>
+    ${bars}
+    <polyline points="${line}" fill="none" stroke="var(--${last>=0?'buy':'sell'})"
+      stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+  </svg>`;
+}
+</script>
+</body>
+</html>
