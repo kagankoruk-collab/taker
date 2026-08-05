@@ -150,7 +150,7 @@
 <div class="wrap">
 
   <header>
-    <h1><span>Binance Futures · sürüm 7</span>Taker oranı</h1>
+    <h1><span>Binance Futures · sürüm 8</span>Taker oranı</h1>
   </header>
 
   <nav class="tabs" id="tabs">
@@ -895,7 +895,8 @@ async function taraKural(){
               const c = k[i];
               bulunan.push({sym, t:c.t, kat:(c.h-c.l)/c.l*100, qvol:c.qvol,
                 chg: c.o ? (c.c-c.o)/c.o*100 : 0,
-                pct: c.vol ? c.bBase/c.vol*100 : 0});
+                pct: c.vol ? c.bBase/c.vol*100 : 0,
+                bt: backtest(k, i)});
             }
           }
         }
@@ -928,17 +929,77 @@ function bitir4(){
   $("#scan4").textContent = "Taramayı başlat"; $("#scan4").classList.remove("stop");
 }
 
+function ozet(b){
+  const bt = b.map(x => x.bt).filter(x => x && x.durum !== "yok");
+  if(!bt.length) return "";
+  const ok  = bt.filter(x => x.durum === "basarili");
+  const ack = bt.filter(x => x.durum === "acik");
+  const bek = bt.filter(x => x.durum === "bekliyor");
+  const sonuclanan = ok.length + ack.length;
+  const oran = sonuclanan ? ok.length/sonuclanan*100 : 0;
+  const ortDk = ok.length ? ok.reduce((t,x)=>t+x.dk,0)/ok.length : 0;
+  return `<div class="scale">
+      <div class="nums">
+        <div><small>Hedefe ulaşan</small><b class="up">${nf(oran,0)}%</b></div>
+        <div style="text-align:right"><small>Girişli işlem</small>
+          <b style="font-size:22px">${sonuclanan}</b></div>
+      </div>
+      <div class="bar"><i style="width:${oran}%"></i><u style="left:${oran}%"></u></div>
+    </div>
+    <table style="margin-top:12px">
+      <tr><td class="k">Olumlu kapanan</td><td class="up">${ok.length}${
+        ok.length ? ` · ort. ${nf(ortDk,0)} dk` : ""}</td></tr>
+      <tr><td class="k">Hâlâ açık</td><td class="${ack.length?'down':''}">${ack.length}${
+        ack.length ? ` · en kötü ${nf(Math.min(...ack.map(x=>x.enKotu)),1)}%` : ""}</td></tr>
+      <tr><td class="k">Dibe hiç dönmedi</td><td>${bek.length}</td></tr>
+    </table>`;
+}
+
+// sinyalden sonrasını simüle et: dipe temas = giriş, referans kapanışı = hedef
+function backtest(k, i){
+  const c = k[i], onc = k[i-1];
+  const dip = Math.min(c.l, onc.l);          // grup dibi = giriş fiyatı
+  const hedef = c.c;                          // referans mumunun kapanışı
+  if(dip <= 0 || hedef <= dip) return {durum:"yok"};
+  let giris = -1, varis = -1;
+  for(let j = i+1; j < k.length; j++){
+    if(giris < 0 && k[j].l <= dip) giris = j;
+    if(giris >= 0 && k[j].h >= hedef){ varis = j; break; }
+  }
+  const son = k[k.length-1];
+  const kar = (hedef-dip)/dip*100;
+  if(giris < 0)  return {durum:"bekliyor", dip, hedef, kar};
+  if(varis >= 0) return {durum:"basarili", dip, hedef, kar,
+                         dk: Math.round((k[varis].t - c.t)/6e4)};
+  let enDip = son.l;
+  for(let j = giris; j < k.length; j++) if(k[j].l < enDip) enDip = k[j].l;
+  return {durum:"acik", dip, hedef, kar,
+          anlik: (son.c-dip)/dip*100, enKotu: (enDip-dip)/dip*100,
+          dk: Math.round((son.t - k[giris].t)/6e4)};
+}
+
+function btKutu(bt){
+  if(!bt || bt.durum === "yok") return "";
+  if(bt.durum === "basarili")
+    return `<span class="up">✓ +${nf(bt.kar,1)}%</span><small>${nf(bt.dk,0)} dk</small>`;
+  if(bt.durum === "acik")
+    return `<span class="${bt.anlik>=0?'up':'down'}">${bt.anlik>=0?'+':''}${nf(bt.anlik,1)}%</span>
+            <small>açık · dip ${nf(bt.enKotu,1)}%</small>`;
+  return `<span style="color:var(--dim)">○</span><small>dipe değmedi</small>`;
+}
+
 function sinyalListesi(b, tam){
   const g = [...b].sort((x,y) => y.t - x.t || y.kat - x.kat).slice(0, tam?150:5);
   return g.map(h => `<button class="hit" data-sym="${h.sym}" data-t="${h.t}" data-iv="1m">
       <div class="kat">%${nf(h.kat,1)}<s>HAREKET</s></div>
       <div class="mid2">
         <b>${h.sym.replace("USDT","")}<span style="color:var(--dim)">USDT</span></b>
-        <small>${ggaa(h.t)} ${hhmm(h.t)} · ${kisa(h.qvol)} USDT</small>
+        <small>${ggaa(h.t)} ${hhmm(h.t)} · hedef +${h.bt&&h.bt.kar?nf(h.bt.kar,1):"?"}%</small>
         <div class="minibar"><i style="width:${h.pct}%"></i></div>
       </div>
-      <div class="rt"><span class="${h.chg>=0?'up':'down'}">${h.chg>=0?'+':''}${nf(h.chg,1)}%</span>
-        <small>al ${nf(h.pct,0)}%</small></div>
+      <div class="rt">${h.bt ? btKutu(h.bt)
+        : `<span class="${h.chg>=0?'up':'down'}">${h.chg>=0?'+':''}${nf(h.chg,1)}%</span>
+           <small>al ${nf(h.pct,0)}%</small>`}</div>
     </button>`).join("");
 }
 
@@ -972,6 +1033,8 @@ async function taraKuralCoin(){
     return;
   }
   const yuzde = Math.max(0.1, +$("#yuz2").value || 2);
+  // backtest için pencere sonrasını da indir (en fazla 1 gün, "şimdi"yi geçmeden)
+  const btSon = Math.min(Math.floor(Date.now()/step)*step, b + 1440*step);
 
   calisiyor5 = true; duruyor5 = false;
   $("#scan5").textContent = "Durdur"; $("#scan5").classList.add("stop");
@@ -985,7 +1048,7 @@ async function taraKuralCoin(){
 
   let k;
   try{
-    k = await mumlariIndir(sym, "1m", a - 5*step, b,
+    k = await mumlariIndir(sym, "1m", a - 5*step, Math.max(b, btSon),
           n => durum(`${nf(n,0)} mum indirildi`, Math.min(92, n/(pencere+5)*100)),
           () => duruyor5);
   }catch(e){
@@ -1005,24 +1068,27 @@ async function taraKuralCoin(){
   const bulunan = [];
   for(let i = 5; i < k.length; i++){
     if(k[i].t < a) continue;
+    if(k[i].t >= b) break;
     if(referansMi(k, i, yuzde)){
       const c = k[i];
       bulunan.push({sym, t:c.t, kat:(c.h-c.l)/c.l*100, qvol:c.qvol,
         chg: c.o ? (c.c-c.o)/c.o*100 : 0,
-        pct: c.vol ? c.bBase/c.vol*100 : 0});
+        pct: c.vol ? c.bBase/c.vol*100 : 0,
+        bt: backtest(k, i)});
     }
   }
   bitir5();
 
-  const tarandi = k.filter(x => x.t >= a).length;
+  const tarandi = k.filter(x => x.t >= a && x.t < b).length;
   $("#out6").innerHTML = bulunan.length
     ? `<div class="card">
          <div class="head">
            <div class="sym">${sym}<span style="color:var(--dim);font-size:13px">.P · ${bulunan.length} sinyal</span></div>
            <div class="when">${trStr(a)}<br>→ ${trStr(b)}</div>
          </div>
+         ${ozet(bulunan)}
          <div class="hint" style="margin:0 0 6px">
-           ${nf(tarandi,0)} mum tarandı. Büyük sayı = mum içi hareket, en yeniden eskiye sıralı.
+           ${nf(tarandi,0)} mum tarandı. Giriş = dip fiyatı, hedef = referans mumunun kapanışı.
            Satıra dokunun, tek mum sekmesinde açılsın.</div>
          ${sinyalListesi(bulunan, true)}
        </div>`
