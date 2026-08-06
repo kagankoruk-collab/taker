@@ -128,9 +128,8 @@
 
   .hit{display:flex;align-items:center;gap:12px;width:100%;text-align:left;
     background:transparent;border:0;border-bottom:1px solid var(--line);
-    padding:12px 2px;color:var(--text);cursor:pointer;font-family:inherit}
+    padding:12px 2px;color:var(--text);font-family:inherit}
   .hit:last-child{border-bottom:0}
-  .hit:focus-visible{outline:2px solid var(--buy);outline-offset:-2px;border-radius:8px}
   .kat{flex:0 0 62px;font-family:"Bricolage Grotesque",sans-serif;font-weight:800;
     font-size:21px;letter-spacing:-.03em;color:var(--gold);text-align:right;line-height:1}
   .kat s{display:block;font-family:"IBM Plex Sans",sans-serif;font-size:9px;font-weight:600;
@@ -150,135 +149,17 @@
 <div class="wrap">
 
   <header>
-    <h1><span>Binance Futures · sürüm 8</span>Taker oranı</h1>
+    <h1><span>Binance Futures · sürüm 13</span>Taker oranı</h1>
   </header>
 
   <nav class="tabs" id="tabs">
-    <button data-tab="tek" aria-pressed="true">Tek mum</button>
-    <button data-tab="tara" aria-pressed="false">Hacim · piyasa</button>
-    <button data-tab="coin" aria-pressed="false">Hacim · coin</button>
-    <button data-tab="kural" aria-pressed="false">Dönüş · piyasa</button>
+    <button data-tab="kural" aria-pressed="true">Dönüş · piyasa</button>
     <button data-tab="kuralcoin" aria-pressed="false">Dönüş · coin</button>
+    <button data-tab="mom" aria-pressed="false">Momentum</button>
   </nav>
 
-  <!-- ============ SEKME 1: TEK MUM ============ -->
-  <section id="p-tek">
-    <div class="card">
-      <div class="field">
-        <label for="sym">Sembol</label>
-        <input id="sym" value="BLESSUSDT" autocapitalize="characters" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="field">
-        <label>Mum aralığı</label>
-        <div class="chips" id="ivs"></div>
-      </div>
-      <div class="field row">
-        <div><label for="date">Tarih</label><input type="date" id="date"></div>
-        <div><label for="time">Saat (TR)</label><input type="time" id="time"></div>
-      </div>
-      <div class="field">
-        <label>Hızlı seç</label>
-        <div class="chips">
-          <button class="chip mini" data-back="0">Son mum</button>
-          <button class="chip mini" data-back="15">15 dk önce</button>
-          <button class="chip mini" data-back="60">1 saat önce</button>
-          <button class="chip mini" data-back="1440">Dün</button>
-        </div>
-      </div>
-      <div class="field">
-        <label for="cnt">Mum sayısı</label>
-        <input type="number" id="cnt" value="1" min="1" max="500" inputmode="numeric">
-      </div>
-      <button class="go" id="go">Sorgula</button>
-      <div class="note" id="note" hidden></div>
-    </div>
-    <div id="out"></div>
-  </section>
-
-  <!-- ============ SEKME 2: TARAMA ============ -->
-  <section id="p-tara" hidden>
-    <div class="card">
-      <div class="field">
-        <label>Mum aralığı</label>
-        <div class="chips" id="ivs2"></div>
-      </div>
-      <div class="field row">
-        <div><label for="d1">Başlangıç</label><input type="date" id="d1"></div>
-        <div><label for="t1">Saat (TR)</label><input type="time" id="t1"></div>
-      </div>
-      <div class="field row">
-        <div><label for="d2">Bitiş</label><input type="date" id="d2"></div>
-        <div><label for="t2">Saat (TR)</label><input type="time" id="t2"></div>
-      </div>
-      <div class="field">
-        <label>Hazır aralık</label>
-        <div class="chips">
-          <button class="chip mini" data-son="60">Son 1 saat</button>
-          <button class="chip mini" data-son="240">Son 4 saat</button>
-          <button class="chip mini" data-son="720">Son 12 saat</button>
-          <button class="chip mini" data-son="1440">Son 24 saat</button>
-        </div>
-      </div>
-      <div class="field">
-        <label>Kaç kat patlama aransın</label>
-        <div class="chips" id="esikler"></div>
-      </div>
-      <div class="field">
-        <label for="minv">En az mum hacmi (USDT)</label>
-        <input type="number" id="minv" value="100000" min="0" step="10000" inputmode="numeric">
-        <div class="hint">Ölü coinlerde 3 işlemlik hacim bile 50 kat görünür. Bu eşik onları eler.</div>
-      </div>
-      <button class="go" id="scan">Taramayı başlat</button>
-      <div class="note" id="note2" hidden></div>
-    </div>
-    <div id="out2"></div>
-  </section>
-
-  <!-- ============ SEKME 3: TEK COIN ============ -->
-  <section id="p-coin" hidden>
-    <div class="card">
-      <div class="field">
-        <label for="sym3">Sembol</label>
-        <input id="sym3" value="BTCUSDT" autocapitalize="characters" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="field">
-        <label>Mum aralığı</label>
-        <div class="chips" id="ivs3"></div>
-      </div>
-      <div class="field row">
-        <div><label for="d3">Başlangıç</label><input type="date" id="d3"></div>
-        <div><label for="t3">Saat (TR)</label><input type="time" id="t3"></div>
-      </div>
-      <div class="field row">
-        <div><label for="d4">Bitiş</label><input type="date" id="d4"></div>
-        <div><label for="t4">Saat (TR)</label><input type="time" id="t4"></div>
-      </div>
-      <div class="field">
-        <label>Hazır aralık</label>
-        <div class="chips">
-          <button class="chip mini" data-gun="1">Son 1 gün</button>
-          <button class="chip mini" data-gun="7">Son 7 gün</button>
-          <button class="chip mini" data-gun="30">Son 30 gün</button>
-          <button class="chip mini" data-gun="90">Son 90 gün</button>
-        </div>
-      </div>
-      <div class="field">
-        <label>Kaç kat patlama aransın</label>
-        <div class="chips" id="esikler3"></div>
-      </div>
-      <div class="field">
-        <label for="minv3">En az mum hacmi (USDT)</label>
-        <input type="number" id="minv3" value="0" min="0" step="10000" inputmode="numeric">
-        <div class="hint">Tek coinde genelde 0 bırakmak yeterli; taban zaten o coinin kendi geçmişi.</div>
-      </div>
-      <button class="go" id="scan3">Taramayı başlat</button>
-      <div class="note" id="note3" hidden></div>
-    </div>
-    <div id="out3"></div>
-  </section>
-
   <!-- ============ SEKME 4: DÖNÜŞ KURALI ============ -->
-  <section id="p-kural" hidden>
+  <section id="p-kural">
     <div class="card">
       <div class="kural">
         <b>Referans mumu (1 dakikalık)</b>
@@ -362,6 +243,60 @@
     </div>
     <div id="out6"></div>
   </section>
+
+  <!-- ============ SEKME 3: MOMENTUM ============ -->
+  <section id="p-mom" hidden>
+    <div class="card">
+      <div class="kural">
+        <b>İki mumluk momentum</b>
+        <ol>
+          <li><span class="up">Long</span>: arka arkaya 2 mum, her biri ≥ %2 yeşil kapanış</li>
+          <li><span class="down">Short</span>: arka arkaya 2 mum, her biri ≥ %2 kırmızı kapanış</li>
+          <li>Seri uzarsa sayıma yalnız ilk 2 mum girer; 3. ve sonrası dahil değil</li>
+          <li>Giriş 2. mumun kapanışı, hedef %3</li>
+        </ol>
+      </div>
+      <div class="field">
+        <label>Yön</label>
+        <div class="chips" id="yonlar"></div>
+      </div>
+      <div class="field">
+        <label>Nerede aransın</label>
+        <div class="chips" id="modlarM"></div>
+      </div>
+      <div class="field" id="symMWrap" hidden>
+        <label for="symM">Sembol</label>
+        <input id="symM" value="BTCUSDT" autocapitalize="characters" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="field row">
+        <div><label for="dM1">Başlangıç</label><input type="date" id="dM1"></div>
+        <div><label for="tM1">Saat (TR)</label><input type="time" id="tM1"></div>
+      </div>
+      <div class="field row">
+        <div><label for="dM2">Bitiş</label><input type="date" id="dM2"></div>
+        <div><label for="tM2">Saat (TR)</label><input type="time" id="tM2"></div>
+      </div>
+      <div class="field">
+        <label>Hazır aralık</label>
+        <div class="chips">
+          <button class="chip mini" data-ms="60">Son 1 saat</button>
+          <button class="chip mini" data-ms="240">Son 4 saat</button>
+          <button class="chip mini" data-ms="1440">Son 1 gün</button>
+          <button class="chip mini" data-ms="4320">Son 3 gün</button>
+        </div>
+      </div>
+      <div class="field row">
+        <div><label for="momE">Mum eşiği %</label>
+          <input type="number" id="momE" value="2" min="0.1" step="0.1" inputmode="decimal"></div>
+        <div><label for="momH">Kâr hedefi %</label>
+          <input type="number" id="momH" value="3" min="0.1" step="0.1" inputmode="decimal"></div>
+      </div>
+      <button class="go" id="scanM">Taramayı başlat</button>
+      <div class="note" id="noteM" hidden></div>
+    </div>
+    <div id="outM"></div>
+  </section>
+
 </div>
 
 <script>
@@ -369,7 +304,7 @@ const IV = {"1m":60e3,"3m":180e3,"5m":300e3,"15m":900e3,"30m":18e5,"1h":36e5,
             "2h":72e5,"4h":144e5,"1d":864e5};
 const TR = 3*36e5;
 const API = "https://fapi.binance.com/fapi/v1";
-let iv = "1m", iv2 = "5m", esik = 10;
+
 
 const $  = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -385,10 +320,9 @@ const ggaa  = ms => { const [,m,d]=iso(ms).slice(0,10).split("-"); return `${d}.
 $("#tabs").onclick = e => {
   const b = e.target.closest("[data-tab]"); if(!b) return;
   [...$("#tabs").children].forEach(c => c.setAttribute("aria-pressed", c===b));
-  ["tek","tara","coin","kural","kuralcoin"].forEach(k => $("#p-"+k).hidden = b.dataset.tab !== k);
+  ["kural","kuralcoin","mom"].forEach(k => $("#p-"+k).hidden = b.dataset.tab !== k);
   window.scrollTo({top:0});
 };
-const sekme = ad => $(`#tabs [data-tab="${ad}"]`).click();
 
 // ---- çipler ----
 function cipler(kap, liste, secili, sec){
@@ -400,9 +334,6 @@ function cipler(kap, liste, secili, sec){
     sec(b.dataset.v);
   };
 }
-cipler("#ivs",  Object.keys(IV).map(k=>({v:k,t:k})), iv,  v => iv = v);
-cipler("#ivs2", ["1m","3m","5m","15m","30m","1h"].map(k=>({v:k,t:k})), iv2, v => iv2 = v);
-cipler("#esikler", [3,5,10,20,50].map(k=>({v:k,t:k+"×"})), esik, v => esik = +v);
 
 // ---- ortak: TR alanlarını doldur ----
 function setTR(dId,tId,ms){
@@ -417,42 +348,6 @@ function okuTR(dId,tId){
   return Date.UTC(y, m-1, d, hh, mm) - TR;
 }
 
-/* =================== SEKME 1 =================== */
-function backTo(min){
-  const step = IV[iv];
-  setTR("#date","#time", min===0 ? Math.floor((Date.now()-step)/step)*step : Date.now()-min*60e3);
-}
-$$("[data-back]").forEach(b => b.onclick = () => backTo(+b.dataset.back));
-backTo(0);
-
-$("#go").onclick = () => sorgula();
-
-async function sorgula(){
-  const sym = ($("#sym").value.trim().toUpperCase()) || "BLESSUSDT";
-  $("#sym").value = sym;
-  const note = $("#note");
-  const raw = okuTR("#date","#time");
-  if(raw === null){ note.hidden=false; note.textContent="Tarih ve saati doldurun."; return; }
-  const st = Math.floor(raw/IV[iv])*IV[iv];
-  note.hidden = (raw === st);
-  if(raw !== st) note.textContent = `Saat ${iv} mum sınırına hizalandı → ${hhmm(st)}`;
-
-  const n = Math.min(500, Math.max(1, +$("#cnt").value || 1));
-  $("#go").disabled = true;
-  $("#out").innerHTML = `<div class="card skeleton">Sorgulanıyor…</div>`;
-  try{
-    const d = await (await fetch(`${API}/klines?symbol=${sym}&interval=${iv}&startTime=${st}&limit=${n}`)).json();
-    if(!Array.isArray(d)) return hata("#out", `Binance: ${d.msg||"istek reddedildi"}`,
-      d.code===-1121 ? "Sembolü kontrol edin (örn. BTCUSDT)." : "");
-    if(!d.length) return hata("#out","Bu tarihte veri yok.",
-      "Sembol o zaman listelenmemiş ya da tarih gelecekte olabilir.");
-    const m = d.map(parse);
-    m.length === 1 ? tek(sym,m[0]) : coklu(sym,m);
-  }catch(e){
-    hata("#out","Binance'e ulaşılamadı.","İnternet bağlantınızı kontrol edin.");
-  }finally{ $("#go").disabled = false; }
-}
-
 const parse = k => ({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],
   vol:+k[5],qvol:+k[7],n:+k[8],bBase:+k[9],bQuote:+k[10]});
 
@@ -460,112 +355,9 @@ function hata(sel,t,alt){
   $(sel).innerHTML = `<div class="card err"><div class="msg"><b>${t}</b><br>${alt||""}</div></div>`;
 }
 
-function terazi(pct){
-  return `<div class="scale">
-    <div class="nums">
-      <div><small>Taker al</small><b class="up">${pf(pct)}</b></div>
-      <div style="text-align:right"><small>Taker sat</small><b class="down">${pf(100-pct)}</b></div>
-    </div>
-    <div class="bar"><i style="width:${pct}%"></i><u style="left:${pct}%"></u></div>
-    <div class="mid"><s></s><em>50</em></div>
-  </div>`;
-}
-
-function tek(sym,k){
-  const sBase=k.vol-k.bBase, sQ=k.qvol-k.bQuote;
-  const pct = k.vol?k.bBase/k.vol*100:0, pctQ = k.qvol?k.bQuote/k.qvol*100:0;
-  const delta = k.bQuote-sQ, chg = k.o?(k.c-k.o)/k.o*100:0;
-  $("#out").innerHTML = `<div class="card">
-    <div class="head">
-      <div class="sym">${sym}<span style="color:var(--dim);font-size:13px">.P · ${iv}</span></div>
-      <div class="when">${trStr(k.t)}<br>Türkiye saati</div>
-    </div>
-    ${terazi(pct)}
-    <div class="sub">Fiyat</div>
-    <table>
-      <tr><td class="k">Açılış → Kapanış</td><td>${k.o} → ${k.c}
-        <span class="${chg>=0?'up':'down'}">(${chg>=0?'+':''}${nf(chg)}%)</span></td></tr>
-      <tr><td class="k">Yüksek / Düşük</td><td>${k.h} / ${k.l}</td></tr>
-      <tr><td class="k">İşlem sayısı</td><td>${nf(k.n,0)}</td></tr>
-    </table>
-    <div class="sub">Hacim dağılımı</div>
-    <table>
-      <tr><td class="k">Toplam (coin)</td><td>${nf(k.vol,4)}</td></tr>
-      <tr><td class="k">Alan / satan (coin)</td><td><span class="up">${nf(k.bBase,4)}</span> / <span class="down">${nf(sBase,4)}</span></td></tr>
-      <tr><td class="k">Toplam (USDT)</td><td>${nf(k.qvol)}</td></tr>
-      <tr><td class="k">Alan / satan (USDT)</td><td><span class="up">${nf(k.bQuote)}</span> / <span class="down">${nf(sQ)}</span></td></tr>
-      <tr><td class="k">USDT bazlı alım payı</td><td>${pf(pctQ)}</td></tr>
-      <tr><td class="k">Delta</td><td class="${delta>=0?'up':'down'}">${delta>=0?'+':''}${nf(delta)} USDT</td></tr>
-    </table>
-  </div>`;
-}
-
-function coklu(sym,m){
-  let cvd=0,vol=0,bBase=0,qvol=0,bQuote=0;
-  const rows = m.map(k=>{
-    const d = k.bQuote-(k.qvol-k.bQuote);
-    cvd+=d; vol+=k.vol; bBase+=k.bBase; qvol+=k.qvol; bQuote+=k.bQuote;
-    return {t:k.t,c:k.c,d,cvd,pct:k.vol?k.bBase/k.vol*100:0};
-  });
-  const pct = vol?bBase/vol*100:0, pctQ = qvol?bQuote/qvol*100:0;
-  $("#out").innerHTML = `<div class="card">
-    <div class="head">
-      <div class="sym">${sym}<span style="color:var(--dim);font-size:13px">.P · ${iv} · ${m.length} mum</span></div>
-      <div class="when">${trStr(m[0].t)}<br>→ ${hhmm(m[m.length-1].t)}</div>
-    </div>
-    ${terazi(pct)}
-    <div class="sub">Kümülatif delta (CVD)</div>
-    ${grafik(rows)}
-    <table>
-      <tr><td class="k">Net CVD</td><td class="${cvd>=0?'up':'down'}">${cvd>=0?'+':''}${nf(cvd)} USDT</td></tr>
-      <tr><td class="k">Toplam hacim</td><td>${nf(qvol)} USDT</td></tr>
-      <tr><td class="k">USDT bazlı alım payı</td><td>${pf(pctQ)}</td></tr>
-    </table>
-    <div class="sub">Mum mum</div>
-    <div class="tape"><table>
-      <thead><tr><td>Saat</td><td>Kapanış</td><td>Al %</td><td>CVD</td></tr></thead>
-      <tbody>${rows.map(r=>`<tr><td>${hhmm(r.t)}</td><td>${r.c}</td>
-        <td class="${r.pct>=50?'up':'down'}">${nf(r.pct)}</td>
-        <td class="${r.cvd>=0?'up':'down'}">${nf(r.cvd,0)}</td></tr>`).join("")}
-      </tbody></table></div>
-  </div>`;
-}
-
-function grafik(rows){
-  const W=500,H=150,P=4;
-  const dm = Math.max(...rows.map(r=>Math.abs(r.d)),1);
-  const cs = rows.map(r=>r.cvd), lo=Math.min(0,...cs), hi=Math.max(0,...cs);
-  const bw = W/rows.length;
-  const bars = rows.map((r,i)=>{
-    const h=Math.abs(r.d)/dm*(H/2-P), y=r.d>=0?H/2-h:H/2;
-    return `<rect x="${(i*bw+bw*0.15).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw*0.7).toFixed(1)}"
-      height="${Math.max(h,1).toFixed(1)}" fill="var(--${r.d>=0?'buy':'sell'})" opacity=".38"/>`;
-  }).join("");
-  const sc = v => H-P-(v-lo)/((hi-lo)||1)*(H-2*P);
-  const line = rows.map((r,i)=>`${(i*bw+bw/2).toFixed(1)},${sc(r.cvd).toFixed(1)}`).join(" ");
-  const last = rows[rows.length-1].cvd;
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:150px;margin-bottom:12px">
-    <line x1="0" y1="${sc(0)}" x2="${W}" y2="${sc(0)}" stroke="var(--line)" stroke-width="1"/>
-    ${bars}
-    <polyline points="${line}" fill="none" stroke="var(--${last>=0?'buy':'sell'})"
-      stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
-}
-
-/* =================== SEKME 2: TARAMA =================== */
-const TABAN = 96;       // patlama öncesi kaç mumun medyanı referans alınsın
 const ESZAMANLI = 6;    // aynı anda kaç istek
-let semboller = null, duruyor = false, calisiyor = false;
-
-function sonAralik(dk){
-  const step = IV[iv2];
-  const en = Math.floor(Date.now()/step)*step;
-  setTR("#d2","#t2", en);
-  setTR("#d1","#t1", en - dk*60e3);
-}
-$$("[data-son]").forEach(b => b.onclick = () => sonAralik(+b.dataset.son));
-sonAralik(240);
-
-$("#scan").onclick = () => calisiyor ? (duruyor = true) : tara();
+const AZAMI = 20000;    // tek taramada en fazla mum
+let semboller = null;
 
 async function sembolleriAl(){
   if(semboller) return semboller;
@@ -576,134 +368,11 @@ async function sembolleriAl(){
   return semboller;
 }
 
-const medyan = a => { const s=[...a].sort((x,y)=>x-y); const m=s.length>>1;
-  return s.length%2 ? s[m] : (s[m-1]+s[m])/2; };
-
-async function tara(){
-  const note = $("#note2"); note.hidden = true;
-  const step = IV[iv2];
-  let a = okuTR("#d1","#t1"), b = okuTR("#d2","#t2");
-  if(a === null || b === null){ note.hidden=false; note.textContent="Başlangıç ve bitişi doldurun."; return; }
-  a = Math.floor(a/step)*step; b = Math.ceil(b/step)*step;
-  if(b <= a){ note.hidden=false; note.textContent="Bitiş, başlangıçtan sonra olmalı."; return; }
-
-  const pencere = Math.round((b-a)/step);
-  if(pencere > 400){
-    note.hidden=false;
-    note.textContent=`Bu aralık ${iv2} mumla ${pencere} mum eder. Aralığı kısaltın ya da daha büyük mum seçin.`;
-    return;
-  }
-  const taban = Math.min(TABAN, 500-pencere);
-  const minv = Math.max(0, +$("#minv").value || 0);
-
-  calisiyor = true; duruyor = false;
-  $("#scan").textContent = "Durdur"; $("#scan").classList.add("stop");
-
-  let liste;
-  try{ liste = await sembolleriAl(); }
-  catch(e){ bitir(); return hata("#out2","Sembol listesi alınamadı.","Bağlantınızı kontrol edin."); }
-
-  const bulunan = [];
-  let done = 0;
-  const ekran = () => {
-    const y = Math.round(done/liste.length*100);
-    $("#out2").innerHTML = `<div class="card">
-      <div class="prog"><i style="width:${y}%"></i></div>
-      <div class="progtxt">${done} / ${liste.length} sembol · ${bulunan.length} bulgu</div>
-      ${bulunan.length ? sonucListesi(bulunan, false, iv2) : ""}
-    </div>`;
-  };
-  ekran();
-
-  const kuyruk = [...liste];
-  async function isci(){
-    while(kuyruk.length && !duruyor){
-      const sym = kuyruk.pop();
-      try{
-        const url = `${API}/klines?symbol=${sym}&interval=${iv2}`
-                  + `&startTime=${a - taban*step}&endTime=${b-1}&limit=${taban+pencere}`;
-        const r = await fetch(url);
-        if(r.status === 429 || r.status === 418){ await bekle(3000); kuyruk.push(sym); continue; }
-        const d = await r.json();
-        if(Array.isArray(d) && d.length > taban+2){
-          const k = d.map(parse);
-          const ref = medyan(k.slice(0, taban).map(x => x.qvol));
-          if(ref > 0){
-            for(const c of k.slice(taban)){
-              const kat = c.qvol/ref;
-              if(kat >= esik && c.qvol >= minv){
-                bulunan.push({sym, t:c.t, kat, qvol:c.qvol, ref,
-                  chg: c.o ? (c.c-c.o)/c.o*100 : 0,
-                  pct: c.vol ? c.bBase/c.vol*100 : 0});
-              }
-            }
-          }
-        }
-      }catch(e){ /* tek sembol atlanır */ }
-      done++;
-      if(done % 4 === 0) ekran();
-    }
-  }
-  await Promise.all([...Array(ESZAMANLI)].map(isci));
-
-  bitir();
-  bulunan.sort((x,y) => y.kat - x.kat);
-  $("#out2").innerHTML = bulunan.length
-    ? `<div class="card">
-         <div class="head">
-           <div class="sym">${bulunan.length} patlama</div>
-           <div class="when">${trStr(a)}<br>→ ${hhmm(b)} · ${iv2}</div>
-         </div>
-         <div class="hint" style="margin:0 0 6px">
-           Kat = mumun hacmi ÷ öncesindeki ${taban} mumun medyan hacmi.
-           Satıra dokunun, tek mum sekmesinde açılsın.</div>
-         ${sonucListesi(bulunan, true, iv2)}
-       </div>`
-    : `<div class="card skeleton">${duruyor ? "Tarama durduruldu." :
-        `${esik}× ve üzeri patlama bulunamadı. Eşiği düşürüp tekrar deneyin.`}</div>`;
-}
-
-function bitir(){
-  calisiyor = false; duruyor = false;
-  $("#scan").textContent = "Taramayı başlat"; $("#scan").classList.remove("stop");
-}
 const bekle = ms => new Promise(r => setTimeout(r, ms));
-
-function sonucListesi(b, tam, aralik){
-  const g = [...b].sort((x,y)=>y.kat-x.kat).slice(0, tam?150:5);
-  return g.map(h => `<button class="hit" data-sym="${h.sym}" data-t="${h.t}" data-iv="${aralik}">
-      <div class="kat">${h.kat>=100?Math.round(h.kat):nf(h.kat,1)}×<s>KAT</s></div>
-      <div class="mid2">
-        <b>${h.sym.replace("USDT","")}<span style="color:var(--dim)">USDT</span></b>
-        <small>${ggaa(h.t)} ${hhmm(h.t)} · ${kisa(h.qvol)} USDT</small>
-        <div class="minibar"><i style="width:${h.pct}%"></i></div>
-      </div>
-      <div class="rt"><span class="${h.chg>=0?'up':'down'}">${h.chg>=0?'+':''}${nf(h.chg,1)}%</span>
-        <small>al ${nf(h.pct,0)}%</small></div>
-    </button>`).join("");
-}
-
-/* =================== SEKME 3: TEK COIN =================== */
-const AZAMI = 20000;    // tek taramada en fazla mum
-let iv3 = "15m", esik3 = 10, duruyor3 = false, calisiyor3 = false;
-
-cipler("#ivs3", ["1m","5m","15m","30m","1h","4h","1d"].map(k=>({v:k,t:k})), iv3, v => iv3 = v);
-cipler("#esikler3", [3,5,10,20,50].map(k=>({v:k,t:k+"×"})), esik3, v => esik3 = +v);
-
-function sonGun(g){
-  const step = IV[iv3];
-  const en = Math.floor(Date.now()/step)*step;
-  setTR("#d4","#t4", en);
-  setTR("#d3","#t3", en - g*864e5);
-}
-$$("[data-gun]").forEach(b => b.onclick = () => sonGun(+b.dataset.gun));
-sonGun(7);
-
-$("#scan3").onclick = () => calisiyor3 ? (duruyor3 = true) : taraCoin();
 
 // startTime→endTime arasını 1500'lük sayfalarla indirir
 async function mumlariIndir(sym, interval, from, to, ilerle, iptal){
-  const dur = iptal || (() => duruyor3);
+  const dur = iptal || (() => false);
   const step = IV[interval], hepsi = [];
   let cur = from;
   while(cur < to && !dur() && hepsi.length < AZAMI){
@@ -719,92 +388,6 @@ async function mumlariIndir(sym, interval, from, to, ilerle, iptal){
     cur = hepsi[hepsi.length-1].t + step;
   }
   return hepsi;
-}
-
-async function taraCoin(){
-  const note = $("#note3"); note.hidden = true;
-  const sym = ($("#sym3").value.trim().toUpperCase()) || "BTCUSDT";
-  $("#sym3").value = sym;
-  const step = IV[iv3];
-  let a = okuTR("#d3","#t3"), b = okuTR("#d4","#t4");
-  if(a === null || b === null){ note.hidden=false; note.textContent="Başlangıç ve bitişi doldurun."; return; }
-  a = Math.floor(a/step)*step; b = Math.ceil(b/step)*step;
-  if(b <= a){ note.hidden=false; note.textContent="Bitiş, başlangıçtan sonra olmalı."; return; }
-
-  const pencere = Math.round((b-a)/step);
-  if(pencere > AZAMI){
-    note.hidden=false;
-    note.textContent = `Bu aralık ${iv3} mumla ${nf(pencere,0)} mum eder; sınır ${nf(AZAMI,0)}. `
-                     + `Aralığı kısaltın ya da daha büyük mum seçin.`;
-    return;
-  }
-  const minv = Math.max(0, +$("#minv3").value || 0);
-
-  calisiyor3 = true; duruyor3 = false;
-  $("#scan3").textContent = "Durdur"; $("#scan3").classList.add("stop");
-
-  const durum = (txt, yuzde) => {
-    $("#out3").innerHTML = `<div class="card">
-      <div class="prog"><i style="width:${yuzde}%"></i></div>
-      <div class="progtxt">${txt}</div></div>`;
-  };
-  durum("Mumlar indiriliyor…", 3);
-
-  let k;
-  try{
-    k = await mumlariIndir(sym, iv3, a - TABAN*step, b,
-          n => durum(`${nf(n,0)} mum indirildi`, Math.min(92, n/(pencere+TABAN)*100)));
-  }catch(e){
-    bitir3();
-    return hata("#out3", `Binance: ${e.message}`,
-      e.message.includes("symbol") ? "Sembolü kontrol edin (örn. BTCUSDT)." : "");
-  }
-  if(duruyor3 || k.length < 10){
-    bitir3();
-    return hata("#out3", duruyor3 ? "Tarama durduruldu." : "Yeterli veri yok.",
-      duruyor3 ? "" : "Sembol o tarihlerde işlem görmüyor olabilir.");
-  }
-
-  durum("Hesaplanıyor…", 96);
-  await bekle(20);   // ilerleme çubuğunun çizilmesi için
-
-  // kayan medyan: her mumu kendisinden önceki TABAN mumla kıyasla
-  const q = k.map(x => x.qvol);
-  const bulunan = [];
-  for(let i = TABAN; i < k.length; i++){
-    const c = k[i];
-    if(c.t < a) continue;
-    const ref = medyan(q.slice(i-TABAN, i));
-    if(ref <= 0) continue;
-    const kat = c.qvol/ref;
-    if(kat >= esik3 && c.qvol >= minv){
-      bulunan.push({sym, t:c.t, kat, qvol:c.qvol, ref,
-        chg: c.o ? (c.c-c.o)/c.o*100 : 0,
-        pct: c.vol ? c.bBase/c.vol*100 : 0});
-    }
-  }
-  bitir3();
-
-  const tarandi = k.filter(x => x.t >= a).length;
-  $("#out3").innerHTML = bulunan.length
-    ? `<div class="card">
-         <div class="head">
-           <div class="sym">${bulunan.length} patlama
-             <span style="color:var(--dim);font-size:13px">/ ${nf(tarandi,0)} mum</span></div>
-           <div class="when">${trStr(a)}<br>→ ${trStr(b)} · ${iv3}</div>
-         </div>
-         <div class="hint" style="margin:0 0 6px">
-           Kat = mumun hacmi ÷ kendisinden önceki ${TABAN} mumun medyan hacmi.
-           Satıra dokunun, tek mum sekmesinde açılsın.</div>
-         ${sonucListesi(bulunan, true, iv3)}
-       </div>`
-    : `<div class="card skeleton">${nf(tarandi,0)} mum tarandı, ${esik3}× ve üzeri patlama yok.
-        Eşiği düşürüp tekrar deneyin.</div>`;
-}
-
-function bitir3(){
-  calisiyor3 = false; duruyor3 = false;
-  $("#scan3").textContent = "Taramayı başlat"; $("#scan3").classList.remove("stop");
 }
 
 /* =================== SEKME 4: DÖNÜŞ KURALI =================== */
@@ -917,7 +500,7 @@ async function taraKural(){
          </div>
          <div class="hint" style="margin:0 0 6px">
            Büyük sayı = mum içi hareket. En yeniden eskiye sıralı.
-           Satıra dokunun, tek mum sekmesinde açılsın.</div>
+           </div>
          ${sinyalListesi(bulunan, true)}
        </div>`
     : `<div class="card skeleton">${duruyor4 ? "Tarama durduruldu."
@@ -990,7 +573,7 @@ function btKutu(bt){
 
 function sinyalListesi(b, tam){
   const g = [...b].sort((x,y) => y.t - x.t || y.kat - x.kat).slice(0, tam?150:5);
-  return g.map(h => `<button class="hit" data-sym="${h.sym}" data-t="${h.t}" data-iv="1m">
+  return g.map(h => `<div class="hit">
       <div class="kat">%${nf(h.kat,1)}<s>HAREKET</s></div>
       <div class="mid2">
         <b>${h.sym.replace("USDT","")}<span style="color:var(--dim)">USDT</span></b>
@@ -1000,7 +583,7 @@ function sinyalListesi(b, tam){
       <div class="rt">${h.bt ? btKutu(h.bt)
         : `<span class="${h.chg>=0?'up':'down'}">${h.chg>=0?'+':''}${nf(h.chg,1)}%</span>
            <small>al ${nf(h.pct,0)}%</small>`}</div>
-    </button>`).join("");
+    </div>`).join("");
 }
 
 /* =================== SEKME 5: DÖNÜŞ KURALI · TEK COIN =================== */
@@ -1089,7 +672,7 @@ async function taraKuralCoin(){
          ${ozet(bulunan)}
          <div class="hint" style="margin:0 0 6px">
            ${nf(tarandi,0)} mum tarandı. Giriş = dip fiyatı, hedef = referans mumunun kapanışı.
-           Satıra dokunun, tek mum sekmesinde açılsın.</div>
+           </div>
          ${sinyalListesi(bulunan, true)}
        </div>`
     : `<div class="card skeleton">${nf(tarandi,0)} mum tarandı, kurala uyan mum yok.
@@ -1100,18 +683,240 @@ function bitir5(){
   calisiyor5 = false; duruyor5 = false;
   $("#scan5").textContent = "Taramayı başlat"; $("#scan5").classList.remove("stop");
 }
+/* =================== SEKME 3: MOMENTUM =================== */
+let momYon = "ikisi", momMod = "piyasa", duruyorM = false, calisiyorM = false;
 
-// bulguya dokununca tek mum sekmesinde aç
-document.addEventListener("click", e => {
-  const h = e.target.closest(".hit"); if(!h) return;
-  iv = h.dataset.iv || iv2;
-  cipler("#ivs", Object.keys(IV).map(k=>({v:k,t:k})), iv, v => iv = v);
-  $("#sym").value = h.dataset.sym;
-  $("#cnt").value = 1;
-  setTR("#date","#time", +h.dataset.t);
-  sekme("tek");
-  sorgula();
+cipler("#yonlar", [{v:"long",t:"Long"},{v:"short",t:"Short"},{v:"ikisi",t:"İkisi"}],
+  momYon, v => momYon = v);
+cipler("#modlarM", [{v:"piyasa",t:"Tüm piyasa"},{v:"coin",t:"Tek coin"}], momMod, v => {
+  momMod = v;
+  $("#symMWrap").hidden = (v !== "coin");
 });
+
+function sonDkM(dk){
+  const en = Math.floor(Date.now()/6e4)*6e4;
+  setTR("#dM2","#tM2", en);
+  setTR("#dM1","#tM1", en - dk*6e4);
+}
+$$("[data-ms]").forEach(b => b.onclick = () => sonDkM(+b.dataset.ms));
+sonDkM(240);
+
+$("#scanM").onclick = () => calisiyorM ? (duruyorM = true) : taraMom();
+
+// mum, yönü sağlıyor mu (gövde bazlı: kapanış - açılış)
+const momMum = (c, yon, esik) => {
+  if(!(c.o > 0)) return false;
+  const d = (c.c - c.o)/c.o*100;
+  return yon === "long" ? d >= esik : d <= -esik;
+};
+
+// girişten sonrasını izle: hedefe ulaştı mı, ulaşmadıysa şu an ne durumda
+function momBacktest(k, idx, giris, hedef, yon){
+  if(idx+1 >= k.length) return {durum:"veriyok"};
+  let enKotuFiyat = null;
+  for(let j = idx+1; j < k.length; j++){
+    if(yon === "long"){
+      if(k[j].h >= hedef) return {durum:"basarili", kar:(hedef-giris)/giris*100,
+                                  dk: Math.round((k[j].t - k[idx].t)/6e4)};
+      if(enKotuFiyat === null || k[j].l < enKotuFiyat) enKotuFiyat = k[j].l;
+    }else{
+      if(k[j].l <= hedef) return {durum:"basarili", kar:(giris-hedef)/giris*100,
+                                  dk: Math.round((k[j].t - k[idx].t)/6e4)};
+      if(enKotuFiyat === null || k[j].h > enKotuFiyat) enKotuFiyat = k[j].h;
+    }
+  }
+  const son = k[k.length-1].c;
+  const kz = yon === "long" ? (son-giris)/giris*100 : (giris-son)/giris*100;
+  const enKotu = yon === "long" ? (enKotuFiyat-giris)/giris*100 : (giris-enKotuFiyat)/giris*100;
+  return {durum:"acik", anlik:kz, enKotu, dk: Math.round((k[k.length-1].t - k[idx].t)/6e4)};
+}
+
+// seri 2 mum ve üzeriyse sinyal; sayıma sadece serinin ilk 2 mumu girer
+function momBul(k, sym, bas, bit, esik, hedefY, yon){
+  const out = [];
+  let i = 0;
+  while(i < k.length){
+    if(!momMum(k[i], yon, esik)){ i++; continue; }
+    let j = i;
+    while(j < k.length && momMum(k[j], yon, esik)) j++;
+    if(j - i >= 2){
+      const ilk = k[i], son = k[i+1];
+      if(son.t >= bas && son.t < bit){
+        const giris = son.c;
+        const hedef = yon === "long" ? giris*(1+hedefY/100) : giris*(1-hedefY/100);
+        out.push({sym, yon, t:son.t, giris, hedef, qvol: ilk.qvol + son.qvol,
+          toplam: ilk.o ? (son.c - ilk.o)/ilk.o*100 : 0,
+          pct: son.vol ? son.bBase/son.vol*100 : 0,
+          bt: momBacktest(k, i+1, giris, hedef, yon)});
+      }
+    }
+    i = j;
+  }
+  return out;
+}
+
+function momKutu(bt){
+  if(!bt) return "";
+  if(bt.durum === "basarili")
+    return `<span class="up">✓ +${nf(bt.kar,1)}%</span><small>${nf(bt.dk,0)} dk</small>`;
+  if(bt.durum === "acik")
+    return `<span class="${bt.anlik>=0?'up':'down'}">${bt.anlik>=0?'+':''}${nf(bt.anlik,1)}%</span>
+            <small>açık · dip ${nf(bt.enKotu,1)}%</small>`;
+  return `<span style="color:var(--dim)">—</span><small>sonrası yok</small>`;
+}
+
+function momListesi(b, tam){
+  const g = [...b].sort((x,y) => y.t - x.t).slice(0, tam?150:5);
+  return g.map(h => `<div class="hit">
+      <div class="kat" style="color:var(--${h.yon==="long"?'buy':'sell'})">
+        ${h.yon==="long"?"LONG":"SHORT"}<s>${nf(h.toplam,1)}%</s></div>
+      <div class="mid2">
+        <b>${h.sym.replace("USDT","")}<span style="color:var(--dim)">USDT</span></b>
+        <small>${ggaa(h.t)} ${hhmm(h.t)} · giriş ${h.giris} · ${kisa(h.qvol)} USDT</small>
+        <div class="minibar"><i style="width:${h.pct}%"></i></div>
+      </div>
+      <div class="rt">${momKutu(h.bt)}</div>
+    </div>`).join("");
+}
+
+function momOzet(b){
+  const bt = b.map(x => x.bt).filter(Boolean);
+  const ok  = bt.filter(x => x.durum === "basarili");
+  const ack = bt.filter(x => x.durum === "acik");
+  const yok = bt.filter(x => x.durum === "veriyok");
+  const sonuclanan = ok.length + ack.length;
+  if(!sonuclanan) return "";
+  const oran = ok.length/sonuclanan*100;
+  const ortDk = ok.length ? ok.reduce((t,x)=>t+x.dk,0)/ok.length : 0;
+  return `<div class="scale">
+      <div class="nums">
+        <div><small>Hedefe ulaşan</small><b class="up">${nf(oran,0)}%</b></div>
+        <div style="text-align:right"><small>İşlem</small>
+          <b style="font-size:22px">${sonuclanan}</b></div>
+      </div>
+      <div class="bar"><i style="width:${oran}%"></i><u style="left:${oran}%"></u></div>
+    </div>
+    <table style="margin-top:12px">
+      <tr><td class="k">Hedefe ulaşan</td><td class="up">${ok.length}${
+        ok.length ? ` · ort. ${nf(ortDk,0)} dk` : ""}</td></tr>
+      <tr><td class="k">Hâlâ açık</td><td class="${ack.length?'down':''}">${ack.length}${
+        ack.length ? ` · en kötü ${nf(Math.min(...ack.map(x=>x.enKotu)),1)}%` : ""}</td></tr>
+      <tr><td class="k">Sonrası için veri yok</td><td>${yok.length}</td></tr>
+    </table>`;
+}
+
+async function taraMom(){
+  const note = $("#noteM"); note.hidden = true;
+  const step = 6e4;
+  let a = okuTR("#dM1","#tM1"), b = okuTR("#dM2","#tM2");
+  if(a === null || b === null){ note.hidden=false; note.textContent="Başlangıç ve bitişi doldurun."; return; }
+  a = Math.floor(a/step)*step; b = Math.ceil(b/step)*step;
+  if(b <= a){ note.hidden=false; note.textContent="Bitiş, başlangıçtan sonra olmalı."; return; }
+
+  const esik  = Math.max(0.1, +$("#momE").value || 2);
+  const hedefY= Math.max(0.1, +$("#momH").value || 3);
+  const pencere = Math.round((b-a)/step);
+  const oncesi = 3;                                    // seri başını görebilmek için
+  const sinir = momMod === "piyasa" ? 470 : AZAMI - oncesi - 100;
+  if(pencere > sinir){
+    note.hidden=false;
+    note.textContent = `Bu aralık ${nf(pencere,0)} dakikalık mum eder; ${momMod === "piyasa"
+      ? "tüm piyasada" : "tek coinde"} sınır ${nf(sinir,0)}.`;
+    return;
+  }
+  // sinyal sonrası için ek mum (pozisyon durumu belli olsun)
+  const ek = momMod === "piyasa" ? Math.min(120, 490 - pencere - oncesi)
+                                 : Math.min(1440, AZAMI - pencere - oncesi);
+  const btSon = Math.min(Math.floor(Date.now()/step)*step, b + ek*step);
+  const yonler = momYon === "ikisi" ? ["long","short"] : [momYon];
+
+  calisiyorM = true; duruyorM = false;
+  $("#scanM").textContent = "Durdur"; $("#scanM").classList.add("stop");
+  const bitirM = () => {
+    calisiyorM = false; duruyorM = false;
+    $("#scanM").textContent = "Taramayı başlat"; $("#scanM").classList.remove("stop");
+  };
+  const durum = (txt, y) => {
+    $("#outM").innerHTML = `<div class="card">
+      <div class="prog"><i style="width:${y}%"></i></div>
+      <div class="progtxt">${txt}</div></div>`;
+  };
+
+  let bulunan = [], baslik = "";
+
+  if(momMod === "coin"){
+    const sym = ($("#symM").value.trim().toUpperCase()) || "BTCUSDT";
+    $("#symM").value = sym;
+    durum("Mumlar indiriliyor…", 3);
+    let k;
+    try{
+      k = await mumlariIndir(sym, "1m", a - oncesi*step, Math.max(b, btSon),
+            n => durum(`${nf(n,0)} mum indirildi`, Math.min(92, n/(pencere+oncesi)*100)),
+            () => duruyorM);
+    }catch(e){
+      bitirM();
+      return hata("#outM", `Binance: ${e.message}`,
+        e.message.includes("symbol") ? "Sembolü kontrol edin (örn. BTCUSDT)." : "");
+    }
+    if(duruyorM || k.length < 4){
+      bitirM();
+      return hata("#outM", duruyorM ? "Tarama durduruldu." : "Yeterli veri yok.", "");
+    }
+    yonler.forEach(y => bulunan.push(...momBul(k, sym, a, b, esik, hedefY, y)));
+    baslik = `${sym}<span style="color:var(--dim);font-size:13px">.P · ${bulunan.length} sinyal</span>`;
+  }else{
+    let liste;
+    try{ liste = await sembolleriAl(); }
+    catch(e){ bitirM(); return hata("#outM","Sembol listesi alınamadı.","Bağlantınızı kontrol edin."); }
+    let done = 0;
+    const ekran = () => {
+      const y = Math.round(done/liste.length*100);
+      $("#outM").innerHTML = `<div class="card">
+        <div class="prog"><i style="width:${y}%"></i></div>
+        <div class="progtxt">${done} / ${liste.length} sembol · ${bulunan.length} sinyal</div>
+        ${bulunan.length ? momListesi(bulunan, false) : ""}
+      </div>`;
+    };
+    ekran();
+    const kuyruk = [...liste];
+    async function isci(){
+      while(kuyruk.length && !duruyorM){
+        const sym = kuyruk.pop();
+        try{
+          const r = await fetch(`${API}/klines?symbol=${sym}&interval=1m`
+                              + `&startTime=${a - oncesi*step}&endTime=${btSon-1}`
+                              + `&limit=${pencere+oncesi+ek}`);
+          if(r.status === 429 || r.status === 418){ await bekle(3000); kuyruk.push(sym); continue; }
+          const d = await r.json();
+          if(Array.isArray(d) && d.length > 3){
+            const k = d.map(parse);
+            yonler.forEach(y => bulunan.push(...momBul(k, sym, a, b, esik, hedefY, y)));
+          }
+        }catch(e){ /* sembol atlanır */ }
+        done++;
+        if(done % 4 === 0) ekran();
+      }
+    }
+    await Promise.all([...Array(ESZAMANLI)].map(isci));
+    baslik = `${bulunan.length} sinyal`;
+  }
+
+  bitirM();
+  $("#outM").innerHTML = bulunan.length
+    ? `<div class="card">
+         <div class="head">
+           <div class="sym">${baslik}</div>
+           <div class="when">${trStr(a)}<br>→ ${hhmm(b)} · 1m</div>
+         </div>
+         ${momOzet(bulunan)}
+         <div class="hint" style="margin:10px 0 6px">
+           Giriş 2. mumun kapanışı, hedef %${nf(hedefY,1)}. Sol taraftaki yüzde iki mumun
+           toplam hareketi.</div>
+         ${momListesi(bulunan, true)}
+       </div>`
+    : `<div class="card skeleton">${duruyorM ? "Tarama durduruldu."
+        : "Bu aralıkta kurala uyan iki mumluk seri yok. Eşiği düşürüp tekrar deneyin."}</div>`;
+}
 </script>
 </body>
 </html>
