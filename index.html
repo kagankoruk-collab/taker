@@ -149,7 +149,7 @@
 <div class="wrap">
 
   <header>
-    <h1><span>Binance Futures · sürüm 20</span>Taker oranı</h1>
+    <h1><span>Binance Futures · sürüm 21</span>Taker oranı</h1>
   </header>
 
   <nav class="tabs" id="tabs">
@@ -163,7 +163,7 @@
   <section id="p-kural">
     <div class="card">
       <div class="kural">
-        <b>Referans mumu (1 dakikalık)</b>
+        <b>Referans mumu</b>
         <ol>
           <li>Mum içi hareket: (yüksek − düşük) ÷ düşük ≥ eşik</li>
           <li>Açılış, hemen önceki mum hariç ondan önceki 5 mumun (2–6 mum geri) kapanışlarının hepsinin altında</li>
@@ -171,6 +171,10 @@
           <li>Son 6 mumun dibi, referans mumunda ya da bir öncekinde</li>
           <li>Dip bir öncekindeyse o mum kırmızı kapanmış olmalı</li>
         </ol>
+      </div>
+      <div class="field">
+        <label>Zaman dilimi</label>
+        <div class="chips" id="tf4"></div>
       </div>
       <div class="field row">
         <div><label for="d5">Başlangıç</label><input type="date" id="d5"></div>
@@ -188,12 +192,11 @@
           <button class="chip mini" data-dk="4320">Son 3 gün</button>
           <button class="chip mini" data-dk="10080">Son 7 gün</button>
           <button class="chip mini" data-dk="18720">Son 13 gün</button>
+          <button class="chip mini" data-dk="43200">Son 30 gün</button>
+          <button class="chip mini" data-dk="129600">Son 90 gün</button>
         </div>
       </div>
-      <div class="hint" style="margin:-6px 0 14px">
-        Gün seçenekleri tüm sembolleri sayfa sayfa indirir; 13 gün ≈ 25-30 dakika sürer,
-        bu sırada sayfa açık kalmalı. İlerleme ve bulgular akarken görünür, istediğiniz an durdurabilirsiniz.
-      </div>
+      <div class="hint" id="tahmin4" style="margin:-6px 0 14px"></div>
       <div class="field">
         <label>Listede göster</label>
         <div class="chips" id="filtreler"></div>
@@ -201,7 +204,8 @@
       <div class="field">
         <label for="yuz">Mum içi hareket eşiği (%)</label>
         <input type="number" id="yuz" value="2" min="0.1" step="0.1" inputmode="decimal">
-        <div class="hint">Hacim filtresi yok; tüm USDT vadeli sembollerde 1 dakikalık mumlar taranır.</div>
+        <div class="hint">Hacim filtresi yok; tüm USDT vadeli sembollerde seçilen zaman dilimindeki mumlar taranır.
+          Zaman dilimi büyüdükçe eşiği de yükseltin.</div>
       </div>
       <button class="go" id="scan4">Taramayı başlat</button>
       <div class="note" id="note4" hidden></div>
@@ -226,6 +230,10 @@
         <label for="sym6">Sembol</label>
         <input id="sym6" value="HOMEUSDT" autocapitalize="characters" autocomplete="off" spellcheck="false">
       </div>
+      <div class="field">
+        <label>Zaman dilimi</label>
+        <div class="chips" id="tf5"></div>
+      </div>
       <div class="field row">
         <div><label for="d8">Başlangıç</label><input type="date" id="d8"></div>
         <div><label for="t8">Saat (TR)</label><input type="time" id="t8"></div>
@@ -241,12 +249,15 @@
           <button class="chip mini" data-kg="3">Son 3 gün</button>
           <button class="chip mini" data-kg="7">Son 7 gün</button>
           <button class="chip mini" data-kg="13">Son 13 gün</button>
+          <button class="chip mini" data-kg="30">Son 30 gün</button>
+          <button class="chip mini" data-kg="90">Son 90 gün</button>
         </div>
       </div>
       <div class="field">
         <label for="yuz2">Mum içi hareket eşiği (%)</label>
         <input type="number" id="yuz2" value="2" min="0.1" step="0.1" inputmode="decimal">
-        <div class="hint">1 dakikalık mumlar, hacim filtresi yok. Tek sembolde en fazla 20.000 mum ≈ 13,8 gün.</div>
+        <div class="hint">Hacim filtresi yok. Tek taramada en fazla 20.000 mum: 1 dk ≈ 13,9 gün,
+          5 dk ≈ 69 gün, 15 dk ≈ 208 gün, 1 sa ve üstü pratikte sınırsız.</div>
       </div>
       <button class="go" id="scan5">Taramayı başlat</button>
       <div class="note" id="note5" hidden></div>
@@ -375,6 +386,18 @@ const hhmm  = ms => iso(ms).slice(11,16);
 const trStr = ms => { const [y,m,d]=iso(ms).slice(0,10).split("-"); return `${d}.${m}.${y} ${hhmm(ms)}`; };
 const ggaa  = ms => { const [,m,d]=iso(ms).slice(0,10).split("-"); return `${d}.${m}`; };
 
+// ---- zaman dilimleri ----
+const TF_LISTE = [{v:"1m",t:"1 dk"},{v:"3m",t:"3 dk"},{v:"5m",t:"5 dk"},{v:"15m",t:"15 dk"},
+                  {v:"30m",t:"30 dk"},{v:"1h",t:"1 sa"},{v:"4h",t:"4 sa"},{v:"1d",t:"1 gün"}];
+const tfAd = v => (TF_LISTE.find(x => x.v === v) || {t:v}).t;
+const sureYaz = dk => dk < 120 ? `${nf(dk,0)} dk` : dk < 2880 ? `${nf(dk/60,0)} sa` : `${nf(dk/1440,0)} gün`;
+const gunYaz = g => g >= 365 ? `${nf(g/365,1)} yıl` : `${nf(g, g < 20 ? 1 : 0)} gün`;
+// seçimleri bu cihazda hatırla (tarayıcı izin vermezse sessizce geç)
+const hafiza = {
+  al(k, d){ try{ const v = localStorage.getItem("taker." + k); return v === null ? d : v; }catch(e){ return d; } },
+  koy(k, v){ try{ localStorage.setItem("taker." + k, v); }catch(e){} }
+};
+
 // ---- sekmeler ----
 $("#tabs").onclick = e => {
   const b = e.target.closest("[data-tab]"); if(!b) return;
@@ -465,11 +488,35 @@ async function mumlariIndir(sym, interval, from, to, ilerle, iptal){
 
 /* =================== SEKME 4: DÖNÜŞ KURALI =================== */
 let duruyor4 = false, calisiyor4 = false;
+let tf4 = hafiza.al("tf4", "1m"); if(!IV[tf4]) tf4 = "1m";
+cipler("#tf4", TF_LISTE, tf4, v => { tf4 = v; hafiza.koy("tf4", v); tahmin4(); });
+$("#yuz").value = hafiza.al("yuz4", $("#yuz").value);
+
+// seçilen aralığın mum sayısı ve tahmini süresi
+function tahmin4(){
+  const el = $("#tahmin4"), step = IV[tf4];
+  let a = okuTR("#d5","#t5"), b = okuTR("#d6","#t6");
+  if(a === null || b === null || b <= a){ el.textContent = ""; return; }
+  a = Math.floor(a/step)*step; b = Math.ceil(b/step)*step;
+  const n = Math.round((b-a)/step);
+  if(n > AZAMI){
+    el.innerHTML = `<b>Sınırı aşıyor:</b> ${nf(n,0)} mum. ${tfAd(tf4)} mumlarda en fazla
+      ${nf(AZAMI,0)} mum ≈ ${gunYaz(AZAMI*step/864e5)}. Aralığı kısaltın ya da zaman dilimini büyütün.`;
+    return;
+  }
+  const sayfa = Math.ceil((n+6)/1500);
+  const dk = ((semboller && semboller.length) || 520) * sayfa / DK_ISTEK;
+  el.textContent = `Sembol başına ${nf(n,0)} mum${sayfa > 1 ? ` (${sayfa} sayfa)` : ""} · tüm piyasa ≈ `
+    + `${dk < 2 ? "1-2" : nf(Math.ceil(dk),0)} dakika. Tarama sırasında sayfa açık kalmalı; `
+    + `bulgular akarken görünür, istediğiniz an durdurabilirsiniz.`;
+}
+["#d5","#t5","#d6","#t6"].forEach(s => $(s).addEventListener("change", tahmin4));
 
 function sonDk(dk){
   const en = Math.floor(Date.now()/6e4)*6e4;
   setTR("#d6","#t6", en);
   setTR("#d5","#t5", en - dk*6e4);
+  tahmin4();
 }
 $$("[data-dk]").forEach(b => b.onclick = () => sonDk(+b.dataset.dk));
 sonDk(120);
@@ -501,7 +548,7 @@ function referansMi(k, i, yuzde){
 
 async function taraKural(){
   const note = $("#note4"); note.hidden = true;
-  const step = 6e4;
+  const tf = tf4, step = IV[tf];
   let a = okuTR("#d5","#t5"), b = okuTR("#d6","#t6");
   if(a === null || b === null){ note.hidden=false; note.textContent="Başlangıç ve bitişi doldurun."; return; }
   a = Math.floor(a/step)*step; b = Math.ceil(b/step)*step;
@@ -510,10 +557,12 @@ async function taraKural(){
   const pencere = Math.round((b-a)/step);
   if(pencere > AZAMI){
     note.hidden=false;
-    note.textContent = `Bu aralık ${nf(pencere,0)} dakikalık mum eder; sınır ${nf(AZAMI,0)} (≈13,8 gün).`;
+    note.textContent = `Bu aralık ${nf(pencere,0)} mum eder; ${tfAd(tf)} mumlarda sınır ${nf(AZAMI,0)} mum`
+      + ` (≈ ${gunYaz(AZAMI*step/864e5)}). Aralığı kısaltın ya da zaman dilimini büyütün.`;
     return;
   }
   const yuzde = Math.max(0.1, +$("#yuz").value || 2);
+  hafiza.koy("yuz4", yuzde);
   const sayfa = Math.ceil((pencere+6)/1500);          // sembol başına istek sayısı
 
   calisiyor4 = true; duruyor4 = false;
@@ -547,17 +596,18 @@ async function taraKural(){
         let k;
         if(sayfa === 1){
           await kota();
-          const r = await fetch(`${API}/klines?symbol=${sym}&interval=1m`
+          const r = await fetch(`${API}/klines?symbol=${sym}&interval=${tf}`
                               + `&startTime=${a - 6*step}&endTime=${b-1}&limit=${pencere+6}`);
           if(r.status === 429 || r.status === 418){ await bekle(3000); kuyruk.push(sym); continue; }
           const d = await r.json();
           k = Array.isArray(d) ? d.map(parse) : [];
         }else{
-          k = await mumlariIndir(sym, "1m", a - 6*step, b, () => {}, () => duruyor4);
+          k = await mumlariIndir(sym, tf, a - 6*step, b, () => {}, () => duruyor4);
         }
         if(k.length > 6){
           for(let i=6; i<k.length; i++){
             if(k[i].t < a) continue;
+            if(k[i].t + step > Date.now()) break;      // henüz kapanmamış mum değerlendirilmez
             if(referansMi(k, i, yuzde)){
               const c = k[i];
               bulunan.push({sym, t:c.t, kat:(c.h-c.l)/c.l*100, qvol:c.qvol,
@@ -576,7 +626,7 @@ async function taraKural(){
 
   bitir4();
   sonKuralBulgu = bulunan;
-  sonKuralAralik = {a, b, kesik: duruyor4 || kuyruk.length > 0, tarandi: done, toplam: liste.length};
+  sonKuralAralik = {a, b, tf, kesik: duruyor4 || kuyruk.length > 0, tarandi: done, toplam: liste.length};
   kuralCiz();
 }
 
@@ -591,7 +641,7 @@ function kuralCiz(){
   const g = kuralFiltre === "zarar"  ? hepsi.filter(x => x.bt && x.bt.durum === "acik")
           : kuralFiltre === "basari" ? hepsi.filter(x => x.bt && x.bt.durum === "basarili")
           : hepsi;
-  const {a, b, kesik, tarandi, toplam} = sonKuralAralik;
+  const {a, b, tf, kesik, tarandi, toplam} = sonKuralAralik;
   const etiket = kuralFiltre === "zarar" ? "zarardaki işlem"
                : kuralFiltre === "basari" ? "başarılı işlem" : "sinyal";
 
@@ -604,7 +654,7 @@ function kuralCiz(){
       <div class="head">
         <div class="sym">${g.length} ${etiket}${
           kuralFiltre !== "hepsi" ? `<span style="color:var(--dim);font-size:13px"> / ${hepsi.length}</span>` : ""}</div>
-        <div class="when">${trStr(a)}<br>→ ${hhmm(b)} · 1m</div>
+        <div class="when">${trStr(a)}<br>→ ${b - a > 864e5 ? trStr(b) : hhmm(b)} · ${tfAd(tf)}</div>
       </div>
       ${ozet(hepsi)}
       <div class="hint" style="margin:10px 0 6px">
@@ -639,7 +689,7 @@ function ozet(b){
     </div>
     <table style="margin-top:12px">
       <tr><td class="k">Olumlu kapanan</td><td class="up">${ok.length}${
-        ok.length ? ` · ort. ${nf(ortDk,0)} dk` : ""}</td></tr>
+        ok.length ? ` · ort. ${sureYaz(ortDk)}` : ""}</td></tr>
       <tr><td class="k">Hâlâ açık</td><td class="${ack.length?'down':''}">${ack.length}${
         ack.length ? ` · en kötü ${nf(Math.min(...ack.map(x=>x.enKotu)),1)}%` : ""}</td></tr>
       <tr><td class="k">Dibe hiç dönmedi</td><td>${bek.length}</td></tr>
@@ -672,7 +722,7 @@ function backtest(k, i){
 function btKutu(bt){
   if(!bt || bt.durum === "yok") return "";
   if(bt.durum === "basarili")
-    return `<span class="up">✓ +${nf(bt.kar,1)}%</span><small>${nf(bt.dk,0)} dk</small>`;
+    return `<span class="up">✓ +${nf(bt.kar,1)}%</span><small>${sureYaz(bt.dk)}</small>`;
   if(bt.durum === "acik")
     return `<span class="${bt.anlik>=0?'up':'down'}">${bt.anlik>=0?'+':''}${nf(bt.anlik,1)}%</span>
             <small>açık · dip ${nf(bt.enKotu,1)}%</small>`;
@@ -696,6 +746,9 @@ function sinyalListesi(b, tam){
 
 /* =================== SEKME 5: DÖNÜŞ KURALI · TEK COIN =================== */
 let duruyor5 = false, calisiyor5 = false;
+let tf5 = hafiza.al("tf5", "1m"); if(!IV[tf5]) tf5 = "1m";
+cipler("#tf5", TF_LISTE, tf5, v => { tf5 = v; hafiza.koy("tf5", v); });
+$("#yuz2").value = hafiza.al("yuz5", $("#yuz2").value);
 
 function sonKuralGun(g){
   const en = Math.floor(Date.now()/6e4)*6e4;
@@ -711,7 +764,7 @@ async function taraKuralCoin(){
   const note = $("#note5"); note.hidden = true;
   const sym = ($("#sym6").value.trim().toUpperCase()) || "BTCUSDT";
   $("#sym6").value = sym;
-  const step = 6e4;
+  const tf = tf5, step = IV[tf];
   let a = okuTR("#d8","#t8"), b = okuTR("#d9","#t9");
   if(a === null || b === null){ note.hidden=false; note.textContent="Başlangıç ve bitişi doldurun."; return; }
   a = Math.floor(a/step)*step; b = Math.ceil(b/step)*step;
@@ -720,11 +773,13 @@ async function taraKuralCoin(){
   const pencere = Math.round((b-a)/step);
   if(pencere > AZAMI){
     note.hidden=false;
-    note.textContent = `Bu aralık ${nf(pencere,0)} dakikalık mum eder; sınır ${nf(AZAMI,0)} (≈13,8 gün).`;
+    note.textContent = `Bu aralık ${nf(pencere,0)} mum eder; ${tfAd(tf)} mumlarda sınır ${nf(AZAMI,0)} mum`
+      + ` (≈ ${gunYaz(AZAMI*step/864e5)}). Aralığı kısaltın ya da zaman dilimini büyütün.`;
     return;
   }
   const yuzde = Math.max(0.1, +$("#yuz2").value || 2);
-  // backtest için pencere sonrasını da indir (en fazla 1 gün, "şimdi"yi geçmeden)
+  hafiza.koy("yuz5", yuzde);
+  // backtest için pencere sonrasını da indir (en fazla 1440 mum, "şimdi"yi geçmeden)
   const btSon = Math.min(Math.floor(Date.now()/step)*step, b + 1440*step);
 
   calisiyor5 = true; duruyor5 = false;
@@ -739,7 +794,7 @@ async function taraKuralCoin(){
 
   let k;
   try{
-    k = await mumlariIndir(sym, "1m", a - 6*step, Math.max(b, btSon),
+    k = await mumlariIndir(sym, tf, a - 6*step, Math.max(b, btSon),
           n => durum(`${nf(n,0)} mum indirildi`, Math.min(92, n/(pencere+6)*100)),
           () => duruyor5);
   }catch(e){
@@ -759,7 +814,7 @@ async function taraKuralCoin(){
   const bulunan = [];
   for(let i = 6; i < k.length; i++){
     if(k[i].t < a) continue;
-    if(k[i].t >= b) break;
+    if(k[i].t >= b || k[i].t + step > Date.now()) break;   // kapanmamış mum değerlendirilmez
     if(referansMi(k, i, yuzde)){
       const c = k[i];
       bulunan.push({sym, t:c.t, kat:(c.h-c.l)/c.l*100, qvol:c.qvol,
@@ -774,7 +829,7 @@ async function taraKuralCoin(){
   $("#out6").innerHTML = bulunan.length
     ? `<div class="card">
          <div class="head">
-           <div class="sym">${sym}<span style="color:var(--dim);font-size:13px">.P · ${bulunan.length} sinyal</span></div>
+           <div class="sym">${sym}<span style="color:var(--dim);font-size:13px">.P · ${tfAd(tf)} · ${bulunan.length} sinyal</span></div>
            <div class="when">${trStr(a)}<br>→ ${trStr(b)}</div>
          </div>
          ${ozet(bulunan)}
@@ -783,7 +838,7 @@ async function taraKuralCoin(){
            </div>
          ${sinyalListesi(bulunan, true)}
        </div>`
-    : `<div class="card skeleton">${nf(tarandi,0)} mum tarandı, kurala uyan mum yok.
+    : `<div class="card skeleton">${nf(tarandi,0)} mum (${tfAd(tf)}) tarandı, kurala uyan mum yok.
         Eşiği düşürüp tekrar deneyin.</div>`;
 }
 
@@ -866,7 +921,7 @@ function momBul(k, sym, bas, bit, esik, hedefY, yon){
 function momKutu(bt){
   if(!bt) return "";
   if(bt.durum === "basarili")
-    return `<span class="up">✓ +${nf(bt.kar,1)}%</span><small>${nf(bt.dk,0)} dk</small>`;
+    return `<span class="up">✓ +${nf(bt.kar,1)}%</span><small>${sureYaz(bt.dk)}</small>`;
   if(bt.durum === "acik")
     return `<span class="${bt.anlik>=0?'up':'down'}">${bt.anlik>=0?'+':''}${nf(bt.anlik,1)}%</span>
             <small>açık · dip ${nf(bt.enKotu,1)}%</small>`;
@@ -906,7 +961,7 @@ function momOzet(b){
     </div>
     <table style="margin-top:12px">
       <tr><td class="k">Hedefe ulaşan</td><td class="up">${ok.length}${
-        ok.length ? ` · ort. ${nf(ortDk,0)} dk` : ""}</td></tr>
+        ok.length ? ` · ort. ${sureYaz(ortDk)}` : ""}</td></tr>
       <tr><td class="k">Hâlâ açık</td><td class="${ack.length?'down':''}">${ack.length}${
         ack.length ? ` · en kötü ${nf(Math.min(...ack.map(x=>x.enKotu)),1)}%` : ""}</td></tr>
       <tr><td class="k">Sonrası için veri yok</td><td>${yok.length}</td></tr>
