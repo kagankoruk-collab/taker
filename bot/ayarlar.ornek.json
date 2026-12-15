@@ -1,0 +1,19 @@
+{
+  "telegram_token": "BOTFATHER_TOKENI_BURAYA",
+  "telegram_chat_id": "",
+  "zaman_dilimi": "1m",
+  "esik_yuzde": 2.0,
+  "iptal_kurali": true,
+  "giris_gecerlilik_saat": 24,
+  "sure_siniri_saat": 4,
+  "en_fazla_hacim_kati": null,
+  "en_az_24s_hacim_milyon": null,
+  "bildirimler": {
+    "sinyal": true,
+    "giris": true,
+    "hedef": true,
+    "sure": true,
+    "iptal": true,
+    "suresi_doldu": true
+  }
+}
