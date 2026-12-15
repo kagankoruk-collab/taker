@@ -139,6 +139,7 @@
   .hit .mid2{flex:1;min-width:0}
   .hit .mid2 b{display:block;font-family:"IBM Plex Mono",monospace;font-size:15px;font-weight:600}
   .hit .mid2 small{color:var(--dim);font-size:12px;font-family:"IBM Plex Mono",monospace}
+  .hit .mid2 small b.hk{display:inline;font-size:12px;font-weight:600;color:var(--gold)}
   .hit .rt{flex:0 0 auto;text-align:right;font-family:"IBM Plex Mono",monospace;font-size:13px}
   .hit .rt small{display:block;color:var(--dim);font-size:11px}
   .minibar{height:4px;border-radius:3px;background:var(--sell);overflow:hidden;margin-top:5px}
@@ -151,7 +152,7 @@
 <div class="wrap">
 
   <header>
-    <h1><span>Binance Futures · sürüm 23</span>Taker oranı</h1>
+    <h1><span>Binance Futures · sürüm 24</span>Taker oranı</h1>
   </header>
 
   <nav class="tabs" id="tabs">
@@ -409,6 +410,7 @@ const hafiza = {
   al(k, d){ try{ const v = localStorage.getItem("taker." + k); return v === null ? d : v; }catch(e){ return d; } },
   koy(k, v){ try{ localStorage.setItem("taker." + k, v); }catch(e){} }
 };
+const HACIM_N = 20, GERI = Math.max(6, HACIM_N);   // kural 6, hacim ortalaması 20 mum geriye bakar
 
 // ---- sekmeler ----
 $("#tabs").onclick = e => {
@@ -516,7 +518,7 @@ function tahmin4(){
       ${nf(AZAMI,0)} mum ≈ ${gunYaz(AZAMI*step/864e5)}. Aralığı kısaltın ya da zaman dilimini büyütün.`;
     return;
   }
-  const sayfa = Math.ceil((n+6)/1500);
+  const sayfa = Math.ceil((n+GERI)/1500);
   const dk = ((semboller && semboller.length) || 520) * sayfa / DK_ISTEK;
   el.textContent = `Sembol başına ${nf(n,0)} mum${sayfa > 1 ? ` (${sayfa} sayfa)` : ""} · tüm piyasa ≈ `
     + `${dk < 2 ? "1-2" : nf(Math.ceil(dk),0)} dakika. Tarama sırasında sayfa açık kalmalı; `
@@ -536,6 +538,15 @@ sonDk(120);
 $("#scan4").onclick = () => calisiyor4 ? (duruyor4 = true) : taraKural();
 
 // k: mum dizisi, i: referans mumunun indeksi
+// hacim katı: mumun USDT hacmi ÷ önceki HACIM_N mumun ortalama USDT hacmi
+function hacimKat(k, i){
+  const bas = Math.max(0, i - HACIM_N);
+  if(i - bas < 5) return null;
+  let top = 0; for(let j = bas; j < i; j++) top += k[j].qvol;
+  const ort = top / (i - bas);
+  return ort > 0 ? k[i].qvol / ort : null;
+}
+
 function referansMi(k, i, yuzde){
   const c = k[i];
   if(i < 6 || c.l <= 0) return false;
@@ -575,7 +586,7 @@ async function taraKural(){
   }
   const yuzde = Math.max(0.1, +$("#yuz").value || 2);
   hafiza.koy("yuz4", yuzde);
-  const sayfa = Math.ceil((pencere+6)/1500);          // sembol başına istek sayısı
+  const sayfa = Math.ceil((pencere+GERI)/1500);          // sembol başına istek sayısı
 
   calisiyor4 = true; duruyor4 = false;
   $("#scan4").textContent = "Durdur"; $("#scan4").classList.add("stop");
@@ -609,12 +620,12 @@ async function taraKural(){
         if(sayfa === 1){
           await kota();
           const r = await fetch(`${API}/klines?symbol=${sym}&interval=${tf}`
-                              + `&startTime=${a - 6*step}&endTime=${b-1}&limit=${pencere+6}`);
+                              + `&startTime=${a - GERI*step}&endTime=${b-1}&limit=${pencere+GERI}`);
           if(r.status === 429 || r.status === 418){ await bekle(3000); kuyruk.push(sym); continue; }
           const d = await r.json();
           k = Array.isArray(d) ? d.map(parse) : [];
         }else{
-          k = await mumlariIndir(sym, tf, a - 6*step, b, () => {}, () => duruyor4);
+          k = await mumlariIndir(sym, tf, a - GERI*step, b, () => {}, () => duruyor4);
         }
         if(k.length > 6){
           for(let i=6; i<k.length; i++){
@@ -625,6 +636,7 @@ async function taraKural(){
               bulunan.push({sym, t:c.t, kat:(c.h-c.l)/c.l*100, qvol:c.qvol,
                 chg: c.o ? (c.c-c.o)/c.o*100 : 0,
                 pct: c.vol ? c.bBase/c.vol*100 : 0,
+                hk: hacimKat(k, i),
                 bt: backtest(k, i)});
             }
           }
@@ -671,7 +683,8 @@ function kuralCiz(){
       ${ozet(hepsi)}
       <div class="hint" style="margin:10px 0 6px">
         ${kesik ? `Tarama yarıda kesildi: ${tarandi}/${toplam} sembol. ` : ""}
-        Büyük sayı = mum içi hareket. En yeniden eskiye sıralı.</div>
+        Büyük sayı = mum içi hareket. Hacim = dönüş mumunun hacmi ÷ önceki 20 mumun ortalaması.
+        En yeniden eskiye sıralı.</div>
       ${g.length ? sinyalListesi(sirala(g), true)
                  : `<div class="skeleton">Bu filtreye uyan işlem yok.</div>`}
     </div>`;
@@ -747,7 +760,8 @@ function sinyalListesi(b, tam){
       <div class="kat">%${nf(h.kat,1)}<s>HAREKET</s></div>
       <div class="mid2">
         <b>${h.sym.replace("USDT","")}<span style="color:var(--dim)">USDT</span></b>
-        <small>${ggaa(h.t)} ${hhmm(h.t)} · hedef +${h.bt&&h.bt.kar?nf(h.bt.kar,1):"?"}%</small>
+        <small>${ggaa(h.t)} ${hhmm(h.t)} · hedef +${h.bt&&h.bt.kar?nf(h.bt.kar,1):"?"}%${
+          h.hk != null ? ` · hacim <b class="hk">${nf(h.hk, h.hk < 10 ? 1 : 0)}×</b>` : ""}</small>
         <div class="minibar"><i style="width:${h.pct}%"></i></div>
       </div>
       <div class="rt">${h.bt ? btKutu(h.bt)
@@ -806,8 +820,8 @@ async function taraKuralCoin(){
 
   let k;
   try{
-    k = await mumlariIndir(sym, tf, a - 6*step, Math.max(b, btSon),
-          n => durum(`${nf(n,0)} mum indirildi`, Math.min(92, n/(pencere+6)*100)),
+    k = await mumlariIndir(sym, tf, a - GERI*step, Math.max(b, btSon),
+          n => durum(`${nf(n,0)} mum indirildi`, Math.min(92, n/(pencere+GERI)*100)),
           () => duruyor5);
   }catch(e){
     bitir5();
@@ -832,6 +846,7 @@ async function taraKuralCoin(){
       bulunan.push({sym, t:c.t, kat:(c.h-c.l)/c.l*100, qvol:c.qvol,
         chg: c.o ? (c.c-c.o)/c.o*100 : 0,
         pct: c.vol ? c.bBase/c.vol*100 : 0,
+        hk: hacimKat(k, i),
         bt: backtest(k, i)});
     }
   }
@@ -847,6 +862,7 @@ async function taraKuralCoin(){
          ${ozet(bulunan)}
          <div class="hint" style="margin:0 0 6px">
            ${nf(tarandi,0)} mum tarandı. Giriş = dip fiyatı, hedef = referans mumunun kapanışı.
+           Hacim = dönüş mumunun hacmi ÷ önceki 20 mumun ortalaması.
            </div>
          ${sinyalListesi(bulunan, true)}
        </div>`
