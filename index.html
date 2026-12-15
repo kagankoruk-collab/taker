@@ -122,6 +122,8 @@
   .kural ol{margin:0;padding-left:18px;font-size:13px;color:var(--dim);line-height:1.5}
   .kural li{margin-bottom:3px}
   .kural li:last-child{margin-bottom:0}
+  .kural b.ara{margin-top:12px}
+  .kural ul{margin:0;padding-left:18px;font-size:13px;color:var(--dim);line-height:1.5}
 
   .prog{height:6px;background:var(--panel2);border-radius:4px;overflow:hidden;margin:12px 0 8px}  .prog i{display:block;height:100%;background:var(--buy);width:0;transition:width .25s linear}
   .progtxt{font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--dim);text-align:center}
@@ -149,7 +151,7 @@
 <div class="wrap">
 
   <header>
-    <h1><span>Binance Futures · sürüm 21</span>Taker oranı</h1>
+    <h1><span>Binance Futures · sürüm 22</span>Taker oranı</h1>
   </header>
 
   <nav class="tabs" id="tabs">
@@ -171,6 +173,12 @@
           <li>Son 6 mumun dibi, referans mumunda ya da bir öncekinde</li>
           <li>Dip bir öncekindeyse o mum kırmızı kapanmış olmalı</li>
         </ol>
+        <b class="ara">İşlem</b>
+        <ul>
+          <li>Giriş: fiyat dibe geri döner</li>
+          <li>Hedef: dönüş mumunun kapanışı</li>
+          <li>İptal: giriş gelmeden fiyat, dönüş mumunun tepesinden mumun boyu (tepe − dip) kadar daha yükselirse</li>
+        </ul>
       </div>
       <div class="field">
         <label>Zaman dilimi</label>
@@ -225,6 +233,12 @@
           <li>Son 6 mumun dibi, referans mumunda ya da bir öncekinde</li>
           <li>Dip bir öncekindeyse o mum kırmızı kapanmış olmalı</li>
         </ol>
+        <b class="ara">İşlem</b>
+        <ul>
+          <li>Giriş: fiyat dibe geri döner</li>
+          <li>Hedef: dönüş mumunun kapanışı</li>
+          <li>İptal: giriş gelmeden fiyat, dönüş mumunun tepesinden mumun boyu (tepe − dip) kadar daha yükselirse</li>
+        </ul>
       </div>
       <div class="field">
         <label for="sym6">Sembol</label>
@@ -676,6 +690,7 @@ function ozet(b){
   const ok  = bt.filter(x => x.durum === "basarili");
   const ack = bt.filter(x => x.durum === "acik");
   const bek = bt.filter(x => x.durum === "bekliyor");
+  const ipt = bt.filter(x => x.durum === "iptal");
   const sonuclanan = ok.length + ack.length;
   const oran = sonuclanan ? ok.length/sonuclanan*100 : 0;
   const ortDk = ok.length ? ok.reduce((t,x)=>t+x.dk,0)/ok.length : 0;
@@ -692,7 +707,8 @@ function ozet(b){
         ok.length ? ` · ort. ${sureYaz(ortDk)}` : ""}</td></tr>
       <tr><td class="k">Hâlâ açık</td><td class="${ack.length?'down':''}">${ack.length}${
         ack.length ? ` · en kötü ${nf(Math.min(...ack.map(x=>x.enKotu)),1)}%` : ""}</td></tr>
-      <tr><td class="k">Dibe hiç dönmedi</td><td>${bek.length}</td></tr>
+      <tr><td class="k">İptal (mum boyu kadar yükseldi)</td><td>${ipt.length}</td></tr>
+      <tr><td class="k">Dibe dönmedi, bekliyor</td><td>${bek.length}</td></tr>
     </table>`;
 }
 
@@ -702,14 +718,21 @@ function backtest(k, i){
   const dip = Math.min(c.l, onc.l);          // grup dibi = giriş fiyatı
   const hedef = c.c;                          // referans mumunun kapanışı
   if(dip <= 0 || hedef <= dip) return {durum:"yok"};
+  const iptalSeviye = c.h + (c.h - c.l);      // tepe + mumun boyu
+  const kar = (hedef-dip)/dip*100;
   let giris = -1, varis = -1;
   for(let j = i+1; j < k.length; j++){
-    if(giris < 0 && k[j].l <= dip) giris = j;
+    if(giris < 0){
+      const dipe = k[j].l <= dip, iptale = k[j].h >= iptalSeviye;
+      // aynı mum ikisine de değdiyse: kırmızı mum önce tepeyi, yeşil mum önce dibi görmüş sayılır
+      if(iptale && (!dipe || k[j].c < k[j].o))
+        return {durum:"iptal", dip, hedef, kar, iptalSeviye, dk: Math.round((k[j].t - c.t)/6e4)};
+      if(dipe) giris = j;
+    }
     if(giris >= 0 && k[j].h >= hedef){ varis = j; break; }
   }
   const son = k[k.length-1];
-  const kar = (hedef-dip)/dip*100;
-  if(giris < 0)  return {durum:"bekliyor", dip, hedef, kar};
+  if(giris < 0)  return {durum:"bekliyor", dip, hedef, kar, iptalSeviye};
   if(varis >= 0) return {durum:"basarili", dip, hedef, kar,
                          dk: Math.round((k[varis].t - c.t)/6e4)};
   let enDip = son.l;
@@ -726,6 +749,8 @@ function btKutu(bt){
   if(bt.durum === "acik")
     return `<span class="${bt.anlik>=0?'up':'down'}">${bt.anlik>=0?'+':''}${nf(bt.anlik,1)}%</span>
             <small>açık · dip ${nf(bt.enKotu,1)}%</small>`;
+  if(bt.durum === "iptal")
+    return `<span style="color:var(--dim)">✕ iptal</span><small>${sureYaz(bt.dk)} sonra</small>`;
   return `<span style="color:var(--dim)">○</span><small>dipe değmedi</small>`;
 }
 
@@ -834,7 +859,7 @@ async function taraKuralCoin(){
          </div>
          ${ozet(bulunan)}
          <div class="hint" style="margin:0 0 6px">
-           ${nf(tarandi,0)} mum tarandı. Giriş = dip fiyatı, hedef = referans mumunun kapanışı.
+           ${nf(tarandi,0)} mum tarandı. Giriş = dip fiyatı, hedef = referans mumunun kapanışı; giriş gelmeden fiyat tepe + mum boyuna çıkarsa iptal.
            </div>
          ${sinyalListesi(bulunan, true)}
        </div>`
