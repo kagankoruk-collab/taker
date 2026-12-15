@@ -149,13 +149,14 @@
 <div class="wrap">
 
   <header>
-    <h1><span>Binance Futures · sürüm 13</span>Taker oranı</h1>
+    <h1><span>Binance Futures · sürüm 20</span>Taker oranı</h1>
   </header>
 
   <nav class="tabs" id="tabs">
     <button data-tab="kural" aria-pressed="true">Dönüş · piyasa</button>
     <button data-tab="kuralcoin" aria-pressed="false">Dönüş · coin</button>
     <button data-tab="mom" aria-pressed="false">Momentum</button>
+    <button data-tab="ice" aria-pressed="false">İceberg</button>
   </nav>
 
   <!-- ============ SEKME 4: DÖNÜŞ KURALI ============ -->
@@ -165,8 +166,8 @@
         <b>Referans mumu (1 dakikalık)</b>
         <ol>
           <li>Mum içi hareket: (yüksek − düşük) ÷ düşük ≥ eşik</li>
-          <li>Açılış, önceki 5 mumun beş kapanışının da altında</li>
-          <li>Kapanış, önceki 3 mumun üç yükseğinin de üstünde</li>
+          <li>Açılış, hemen önceki mum hariç ondan önceki 5 mumun (2–6 mum geri) kapanışlarının hepsinin altında</li>
+          <li>Kapanış, önceki 2 mumun iki yükseğinin de üstünde</li>
           <li>Son 6 mumun dibi, referans mumunda ya da bir öncekinde</li>
           <li>Dip bir öncekindeyse o mum kırmızı kapanmış olmalı</li>
         </ol>
@@ -182,11 +183,20 @@
       <div class="field">
         <label>Hazır aralık</label>
         <div class="chips">
-          <button class="chip mini" data-dk="60">Son 1 saat</button>
-          <button class="chip mini" data-dk="120">Son 2 saat</button>
           <button class="chip mini" data-dk="240">Son 4 saat</button>
-          <button class="chip mini" data-dk="480">Son 8 saat</button>
+          <button class="chip mini" data-dk="1440">Son 1 gün</button>
+          <button class="chip mini" data-dk="4320">Son 3 gün</button>
+          <button class="chip mini" data-dk="10080">Son 7 gün</button>
+          <button class="chip mini" data-dk="18720">Son 13 gün</button>
         </div>
+      </div>
+      <div class="hint" style="margin:-6px 0 14px">
+        Gün seçenekleri tüm sembolleri sayfa sayfa indirir; 13 gün ≈ 25-30 dakika sürer,
+        bu sırada sayfa açık kalmalı. İlerleme ve bulgular akarken görünür, istediğiniz an durdurabilirsiniz.
+      </div>
+      <div class="field">
+        <label>Listede göster</label>
+        <div class="chips" id="filtreler"></div>
       </div>
       <div class="field">
         <label for="yuz">Mum içi hareket eşiği (%)</label>
@@ -206,8 +216,8 @@
         <b>Referans mumu · tek coin</b>
         <ol>
           <li>Mum içi hareket: (yüksek − düşük) ÷ düşük ≥ eşik</li>
-          <li>Açılış, önceki 5 mumun beş kapanışının da altında</li>
-          <li>Kapanış, önceki 3 mumun üç yükseğinin de üstünde</li>
+          <li>Açılış, hemen önceki mum hariç ondan önceki 5 mumun (2–6 mum geri) kapanışlarının hepsinin altında</li>
+          <li>Kapanış, önceki 2 mumun iki yükseğinin de üstünde</li>
           <li>Son 6 mumun dibi, referans mumunda ya da bir öncekinde</li>
           <li>Dip bir öncekindeyse o mum kırmızı kapanmış olmalı</li>
         </ol>
@@ -297,6 +307,54 @@
     <div id="outM"></div>
   </section>
 
+  <!-- ============ SEKME 4: İCEBERG ============ -->
+  <section id="p-ice" hidden>
+    <div class="card">
+      <div class="kural">
+        <b>Gizli emir (iceberg) izleme</b>
+        <ol>
+          <li>Emir defteri ve işlemler canlı dinlenir</li>
+          <li>Her fiyat seviyesinde: görünen en büyük miktar, yenilenme sayısı, geçen işlem hacmi</li>
+          <li>İşlem hacmi ÷ görünen miktar oranı yüksek + çok yenilenme = gizli emir şüphesi</li>
+          <li>Tüm piyasa hacim/fiyat akışıyla sıralanır, en hareketliler emir defterinden izlenir</li>
+          <li>Yalnız canlı çalışır; geçmişe dönük emir defteri verisi yok</li>
+        </ol>
+      </div>
+      <div class="field">
+        <label>Bağlantı yolu</label>
+        <div class="chips" id="yollar"></div>
+        <div class="hint" id="yolNot">Canlı: saniyede 2 güncelleme, hassas.
+          Yavaş: saniyede 1, en fazla 5 sembol — WebSocket engelliyse bunu kullanın.</div>
+      </div>
+      <div class="field">
+        <label>İzleme biçimi</label>
+        <div class="chips" id="modlarI"></div>
+      </div>
+      <div class="field" id="symIWrap" hidden>
+        <label for="symI">Sembol</label>
+        <input id="symI" value="BTCUSDT" autocapitalize="characters" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="field" id="adetWrap">
+        <label>Aynı anda kaç sembol</label>
+        <div class="chips" id="adetler"></div>
+        <div class="hint">Tüm piyasa saniyede bir taranır; emir defteri takibi yalnız en hareketli
+          sembollere bağlanır ve sıralama değiştikçe otomatik yer değiştirir.</div>
+      </div>
+      <div class="field row">
+        <div><label for="oranI">Hacim / boy oranı ≥</label>
+          <input type="number" id="oranI" value="5" min="1" step="1" inputmode="numeric"></div>
+        <div><label for="dolumI">Yenilenme ≥</label>
+          <input type="number" id="dolumI" value="3" min="1" step="1" inputmode="numeric"></div>
+      </div>
+      <button class="go" id="scanI">İzlemeyi başlat</button>
+      <button class="go" id="testI" style="background:transparent;border:1px solid var(--line);
+        color:var(--text);margin-top:8px">Bağlantı testi</button>
+      <div class="note" id="noteI" hidden></div>
+      <div id="testOut"></div>
+    </div>
+    <div id="outI"></div>
+  </section>
+
 </div>
 
 <script>
@@ -310,7 +368,8 @@ const $  = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const nf = (n,d=2) => new Intl.NumberFormat("tr-TR",{minimumFractionDigits:d,maximumFractionDigits:d}).format(n);
 const pf = n => nf(n,2)+"%";
-const kisa = n => n>=1e9 ? nf(n/1e9,1)+" Mr" : n>=1e6 ? nf(n/1e6,1)+" Mn" : n>=1e3 ? nf(n/1e3,0)+" B" : nf(n,0);
+const kisa = n => n>=1e9 ? nf(n/1e9,1)+" Mr" : n>=1e6 ? nf(n/1e6,1)+" Mn"
+  : n>=1e5 ? nf(n/1e3,0)+" B" : n>=1e3 ? nf(n/1e3,1)+" B" : nf(n,0);
 const iso   = ms => new Date(ms+TR).toISOString();
 const hhmm  = ms => iso(ms).slice(11,16);
 const trStr = ms => { const [y,m,d]=iso(ms).slice(0,10).split("-"); return `${d}.${m}.${y} ${hhmm(ms)}`; };
@@ -320,7 +379,7 @@ const ggaa  = ms => { const [,m,d]=iso(ms).slice(0,10).split("-"); return `${d}.
 $("#tabs").onclick = e => {
   const b = e.target.closest("[data-tab]"); if(!b) return;
   [...$("#tabs").children].forEach(c => c.setAttribute("aria-pressed", c===b));
-  ["kural","kuralcoin","mom"].forEach(k => $("#p-"+k).hidden = b.dataset.tab !== k);
+  ["kural","kuralcoin","mom","ice"].forEach(k => $("#p-"+k).hidden = b.dataset.tab !== k);
   window.scrollTo({top:0});
 };
 
@@ -370,12 +429,26 @@ async function sembolleriAl(){
 
 const bekle = ms => new Promise(r => setTimeout(r, ms));
 
+// Binance dakikalık ağırlık limitini aşmamak için basit kuyruk
+let istekZamanlari = [];
+const DK_ISTEK = 200;          // 1500'lük istek = 10 ağırlık → 2000/dk
+async function kota(){
+  while(true){
+    const simdi = Date.now();
+    istekZamanlari = istekZamanlari.filter(t => simdi - t < 60000);
+    if(istekZamanlari.length < DK_ISTEK){ istekZamanlari.push(simdi); return; }
+    await bekle(700);
+  }
+}
+const sureStr = sn => sn >= 60 ? `${Math.round(sn/60)} dk` : `${Math.round(sn)} sn`;
+
 // startTime→endTime arasını 1500'lük sayfalarla indirir
 async function mumlariIndir(sym, interval, from, to, ilerle, iptal){
   const dur = iptal || (() => false);
   const step = IV[interval], hepsi = [];
   let cur = from;
   while(cur < to && !dur() && hepsi.length < AZAMI){
+    await kota();
     const r = await fetch(`${API}/klines?symbol=${sym}&interval=${interval}`
                         + `&startTime=${cur}&endTime=${to-1}&limit=1500`);
     if(r.status === 429 || r.status === 418){ await bekle(3000); continue; }
@@ -406,16 +479,16 @@ $("#scan4").onclick = () => calisiyor4 ? (duruyor4 = true) : taraKural();
 // k: mum dizisi, i: referans mumunun indeksi
 function referansMi(k, i, yuzde){
   const c = k[i];
-  if(i < 5 || c.l <= 0) return false;
+  if(i < 6 || c.l <= 0) return false;
 
   // 1) mum içi hareket
   if((c.h - c.l) / c.l * 100 < yuzde) return false;
 
-  // 2) açılış, önceki 5 kapanışın altında
-  for(let j=i-5; j<i; j++) if(!(c.o < k[j].c)) return false;
+  // 2) açılış, önceki mum hariç ondan önceki 5 kapanışın altında (i-6 … i-2)
+  for(let j=i-6; j<i-1; j++) if(!(c.o < k[j].c)) return false;
 
-  // 3) kapanış, önceki 3 yükseğin üstünde
-  for(let j=i-3; j<i; j++) if(!(c.c > k[j].h)) return false;
+  // 3) kapanış, önceki 2 yükseğin üstünde
+  for(let j=i-2; j<i; j++) if(!(c.c > k[j].h)) return false;
 
   // 4) son 6 mumun dibi nerede
   let dip = c.l;
@@ -435,12 +508,13 @@ async function taraKural(){
   if(b <= a){ note.hidden=false; note.textContent="Bitiş, başlangıçtan sonra olmalı."; return; }
 
   const pencere = Math.round((b-a)/step);
-  if(pencere > 490){
+  if(pencere > AZAMI){
     note.hidden=false;
-    note.textContent = `Bu aralık ${pencere} dakikalık mum eder; tek taramada sınır 490 (yaklaşık 8 saat).`;
+    note.textContent = `Bu aralık ${nf(pencere,0)} dakikalık mum eder; sınır ${nf(AZAMI,0)} (≈13,8 gün).`;
     return;
   }
   const yuzde = Math.max(0.1, +$("#yuz").value || 2);
+  const sayfa = Math.ceil((pencere+6)/1500);          // sembol başına istek sayısı
 
   calisiyor4 = true; duruyor4 = false;
   $("#scan4").textContent = "Durdur"; $("#scan4").classList.add("stop");
@@ -450,13 +524,17 @@ async function taraKural(){
   catch(e){ bitir4(); return hata("#out4","Sembol listesi alınamadı.","Bağlantınızı kontrol edin."); }
 
   const bulunan = [];
+  const basladi = Date.now();
   let done = 0;
   const ekran = () => {
-    const y = Math.round(done/liste.length*100);
+    const y = done/liste.length;
+    const gecen = (Date.now()-basladi)/1000;
+    const kalan = done > 3 ? sureStr(gecen/done*(liste.length-done)) : "hesaplanıyor";
     $("#out4").innerHTML = `<div class="card">
-      <div class="prog"><i style="width:${y}%"></i></div>
-      <div class="progtxt">${done} / ${liste.length} sembol · ${bulunan.length} sinyal</div>
-      ${bulunan.length ? sinyalListesi(bulunan, false) : ""}
+      <div class="prog"><i style="width:${Math.round(y*100)}%"></i></div>
+      <div class="progtxt">${done} / ${liste.length} sembol · ${bulunan.length} sinyal
+        ${sayfa > 1 ? `<br>kalan süre ≈ ${kalan}` : ""}</div>
+      ${bulunan.length ? sinyalListesi(sirala(bulunan), false) : ""}
     </div>`;
   };
   ekran();
@@ -466,13 +544,19 @@ async function taraKural(){
     while(kuyruk.length && !duruyor4){
       const sym = kuyruk.pop();
       try{
-        const r = await fetch(`${API}/klines?symbol=${sym}&interval=1m`
-                            + `&startTime=${a - 5*step}&endTime=${b-1}&limit=${pencere+5}`);
-        if(r.status === 429 || r.status === 418){ await bekle(3000); kuyruk.push(sym); continue; }
-        const d = await r.json();
-        if(Array.isArray(d) && d.length > 6){
-          const k = d.map(parse);
-          for(let i=5; i<k.length; i++){
+        let k;
+        if(sayfa === 1){
+          await kota();
+          const r = await fetch(`${API}/klines?symbol=${sym}&interval=1m`
+                              + `&startTime=${a - 6*step}&endTime=${b-1}&limit=${pencere+6}`);
+          if(r.status === 429 || r.status === 418){ await bekle(3000); kuyruk.push(sym); continue; }
+          const d = await r.json();
+          k = Array.isArray(d) ? d.map(parse) : [];
+        }else{
+          k = await mumlariIndir(sym, "1m", a - 6*step, b, () => {}, () => duruyor4);
+        }
+        if(k.length > 6){
+          for(let i=6; i<k.length; i++){
             if(k[i].t < a) continue;
             if(referansMi(k, i, yuzde)){
               const c = k[i];
@@ -485,26 +569,50 @@ async function taraKural(){
         }
       }catch(e){ /* sembol atlanır */ }
       done++;
-      if(done % 4 === 0) ekran();
+      if(done % 2 === 0) ekran();
     }
   }
-  await Promise.all([...Array(ESZAMANLI)].map(isci));
+  await Promise.all([...Array(sayfa > 1 ? 4 : ESZAMANLI)].map(isci));
 
   bitir4();
-  bulunan.sort((x,y) => y.t - x.t || y.kat - x.kat);
-  $("#out4").innerHTML = bulunan.length
-    ? `<div class="card">
-         <div class="head">
-           <div class="sym">${bulunan.length} sinyal</div>
-           <div class="when">${trStr(a)}<br>→ ${hhmm(b)} · 1m</div>
-         </div>
-         <div class="hint" style="margin:0 0 6px">
-           Büyük sayı = mum içi hareket. En yeniden eskiye sıralı.
-           </div>
-         ${sinyalListesi(bulunan, true)}
-       </div>`
-    : `<div class="card skeleton">${duruyor4 ? "Tarama durduruldu."
-        : "Bu aralıkta kurala uyan mum yok. Aralığı genişletin ya da eşiği düşürün."}</div>`;
+  sonKuralBulgu = bulunan;
+  sonKuralAralik = {a, b, kesik: duruyor4 || kuyruk.length > 0, tarandi: done, toplam: liste.length};
+  kuralCiz();
+}
+
+const sirala = b => [...b].sort((x,y) => y.t - x.t || y.kat - x.kat);
+let sonKuralBulgu = null, sonKuralAralik = null, kuralFiltre = "hepsi";
+
+cipler("#filtreler", [{v:"hepsi",t:"Hepsi"},{v:"zarar",t:"Zararda"},{v:"basari",t:"Başarılı"}],
+  kuralFiltre, v => { kuralFiltre = v; if(sonKuralBulgu) kuralCiz(); });
+
+function kuralCiz(){
+  const hepsi = sonKuralBulgu || [];
+  const g = kuralFiltre === "zarar"  ? hepsi.filter(x => x.bt && x.bt.durum === "acik")
+          : kuralFiltre === "basari" ? hepsi.filter(x => x.bt && x.bt.durum === "basarili")
+          : hepsi;
+  const {a, b, kesik, tarandi, toplam} = sonKuralAralik;
+  const etiket = kuralFiltre === "zarar" ? "zarardaki işlem"
+               : kuralFiltre === "basari" ? "başarılı işlem" : "sinyal";
+
+  if(!hepsi.length){
+    $("#out4").innerHTML = `<div class="card skeleton">${kesik ? "Tarama durduruldu."
+      : "Bu aralıkta kurala uyan mum yok. Aralığı genişletin ya da eşiği düşürün."}</div>`;
+    return;
+  }
+  $("#out4").innerHTML = `<div class="card">
+      <div class="head">
+        <div class="sym">${g.length} ${etiket}${
+          kuralFiltre !== "hepsi" ? `<span style="color:var(--dim);font-size:13px"> / ${hepsi.length}</span>` : ""}</div>
+        <div class="when">${trStr(a)}<br>→ ${hhmm(b)} · 1m</div>
+      </div>
+      ${ozet(hepsi)}
+      <div class="hint" style="margin:10px 0 6px">
+        ${kesik ? `Tarama yarıda kesildi: ${tarandi}/${toplam} sembol. ` : ""}
+        Büyük sayı = mum içi hareket. En yeniden eskiye sıralı.</div>
+      ${g.length ? sinyalListesi(sirala(g), true)
+                 : `<div class="skeleton">Bu filtreye uyan işlem yok.</div>`}
+    </div>`;
 }
 
 function bitir4(){
@@ -631,8 +739,8 @@ async function taraKuralCoin(){
 
   let k;
   try{
-    k = await mumlariIndir(sym, "1m", a - 5*step, Math.max(b, btSon),
-          n => durum(`${nf(n,0)} mum indirildi`, Math.min(92, n/(pencere+5)*100)),
+    k = await mumlariIndir(sym, "1m", a - 6*step, Math.max(b, btSon),
+          n => durum(`${nf(n,0)} mum indirildi`, Math.min(92, n/(pencere+6)*100)),
           () => duruyor5);
   }catch(e){
     bitir5();
@@ -649,7 +757,7 @@ async function taraKuralCoin(){
   await bekle(20);
 
   const bulunan = [];
-  for(let i = 5; i < k.length; i++){
+  for(let i = 6; i < k.length; i++){
     if(k[i].t < a) continue;
     if(k[i].t >= b) break;
     if(referansMi(k, i, yuzde)){
@@ -917,6 +1025,450 @@ async function taraMom(){
     : `<div class="card skeleton">${duruyorM ? "Tarama durduruldu."
         : "Bu aralıkta kurala uyan iki mumluk seri yok. Eşiği düşürüp tekrar deneyin."}</div>`;
 }
+/* =================== SEKME 4: İCEBERG =================== */
+const WSBASE = "wss://fstream.binance.com/ws/!ticker@arr";   // bağlantı bir akışla açılmalı
+const SESSIZ = 10000;   // bu kadar süre veri gelmezse uyar
+const BEKLEME = 90000;    // bir sembol en az bu kadar takipte kalır
+const SIRALAMA = 30000;   // sıralama bu aralıkla gözden geçirilir
+
+let wsIce = null, izliyor = false, ciz = null, mesajSayisi = 0, baslangic = 0;
+let piyasa = new Map();   // sym -> {q, c, hiz, degisim, skor}
+let takip = new Map();    // sym -> {seviyeler:Map, fiyat, baslama}
+let iceMod = "oto", hedefN = 20, sonSiralama = 0, isteknum = 1;
+let sonMesaj = 0, denemeSayisi = 0, wsDurum = "kapali", wsHata = "";
+let iceYol = "ws", restTimer = null, sonIslemId = new Map();
+const YOLLAR = [{v:"ws",t:"Canlı"},{v:"rest",t:"Yavaş (REST)"}];
+const REST_AZAMI = 5;   // REST yolunda aynı anda izlenebilecek sembol
+
+/* ---------- saf mantık (test edilebilir) ---------- */
+
+// emir defteri güncellemesi: bir tarafın seviyelerini işle
+function defterIsle(harita, liste, yon, simdi){
+  const gorulen = new Set();
+  for(const [pStr, qStr] of liste){
+    const q = +qStr;
+    gorulen.add(pStr);
+    let s = harita.get(pStr);
+    if(!s){
+      if(q <= 0) continue;
+      harita.set(pStr, {p:+pStr, yon, maxBoy:q, sonBoy:q, dolum:0,
+                        hacim:0, islem:0, ilk:simdi, son:simdi});
+      continue;
+    }
+    if(s.sonBoy < s.maxBoy*0.5 && q > s.sonBoy*1.5 && q >= s.maxBoy*0.5) s.dolum++;
+    if(q > s.maxBoy) s.maxBoy = q;
+    s.sonBoy = q;
+    s.son = simdi;
+  }
+  for(const [pStr, s] of harita)
+    if(s.yon === yon && !gorulen.has(pStr)) s.sonBoy = 0;
+}
+
+function islemIsle(harita, pStr, q, simdi){
+  const s = harita.get(pStr);
+  if(!s) return;
+  s.hacim += q;
+  s.islem++;
+  s.son = simdi;
+}
+
+function adaylar(harita, minOran, minDolum){
+  const out = [];
+  for(const s of harita.values()){
+    if(s.maxBoy <= 0 || s.hacim <= 0) continue;
+    const oran = s.hacim/s.maxBoy;
+    if(oran >= minOran && s.dolum >= minDolum) out.push({...s, oran});
+  }
+  return out;
+}
+
+function budaHarita(harita, simdi, omur){
+  if(harita.size < 400) return;
+  for(const [k, s] of harita)
+    if(simdi - s.son > omur && s.hacim === 0) harita.delete(k);
+}
+
+// 24s özet akışından anlık hacim hızı ve fiyat kıpırtısı
+function piyasaIsle(harita, satirlar){
+  for(const t of satirlar){
+    const q = +t.q, c = +t.c;
+    let p = harita.get(t.s);
+    if(!p){ harita.set(t.s, {q, c, hiz:0, degisim:0, skor:0}); continue; }
+    const dq = Math.max(0, q - p.q);                 // bu turda geçen USDT hacmi
+    const dc = p.c > 0 ? Math.abs(c - p.c)/p.c*100 : 0;
+    p.hiz = p.hiz*0.7 + dq*0.3;                      // yumuşatılmış hacim hızı
+    p.degisim = p.degisim*0.7 + dc*0.3;
+    p.q = q; p.c = c;
+    // çok hacim + az fiyat hareketi = emilim, iceberg burada aranır
+    p.skor = p.hiz/(1 + p.degisim*10);
+  }
+}
+
+// takipte kalacak semboller: mevcutlar bekleme süresini doldurmadıysa korunur
+function secim(harita, mevcut, N, simdi){
+  const sirali = [...harita.entries()]
+    .filter(([s]) => s.endsWith("USDT"))
+    .sort((a,b) => b[1].skor - a[1].skor)
+    .map(([s]) => s);
+  const kal = [...mevcut.entries()]
+    .filter(([, v]) => simdi - v.baslama < BEKLEME)
+    .map(([s]) => s);
+  const yeni = [...kal];
+  for(const s of sirali){
+    if(yeni.length >= N) break;
+    if(!yeni.includes(s)) yeni.push(s);
+  }
+  return yeni.slice(0, N);
+}
+
+/* ---------- canlı bağlantı ---------- */
+function yolSec(v){
+  iceYol = v;
+  $("#yolNot").innerHTML = v === "ws"
+    ? "Canlı: saniyede 2 güncelleme, 40 sembole kadar."
+    : `Yavaş: saniyede 1 güncelleme, en fazla ${REST_AZAMI} sembol. Yenilenmelerin bir kısmı kaçar.`;
+}
+cipler("#yollar", YOLLAR, iceYol, yolSec);
+
+cipler("#modlarI", [{v:"oto",t:"Otomatik liste"},{v:"tek",t:"Tek coin"}], iceMod, v => {
+  iceMod = v;
+  $("#symIWrap").hidden = (v !== "tek");
+  $("#adetWrap").hidden = (v !== "oto");
+});
+cipler("#adetler", [10,20,40].map(n=>({v:n,t:n+" sembol"})), hedefN, v => hedefN = +v);
+
+$("#scanI").onclick = () => izliyor ? durdurIce() : baslatIce();
+
+function durdurIce(){
+  izliyor = false; wsDurum = "kapali"; denemeSayisi = 0;
+  if(restTimer){ clearTimeout(restTimer); restTimer = null; }
+  if(wsIce){ wsIce.onclose = null; wsIce.close(); wsIce = null; }
+  if(ciz){ clearInterval(ciz); ciz = null; }
+  $("#scanI").textContent = "İzlemeyi başlat";
+  $("#scanI").classList.remove("stop");
+}
+
+function akislar(sym){
+  const a = sym.toLowerCase();
+  return [`${a}@aggTrade`, `${a}@depth20@500ms`];
+}
+
+function baslatIce(){
+  if(iceYol === "rest") return baslatRest();
+  const note = $("#noteI"); note.hidden = true;
+  piyasa = new Map(); takip = new Map();
+  mesajSayisi = 0; sonSiralama = 0; sonMesaj = 0; wsHata = "";
+  baslangic = Date.now();
+  izliyor = true; wsDurum = "baglaniyor";
+  $("#scanI").textContent = "İzlemeyi durdur";
+  $("#scanI").classList.add("stop");
+  cizIce();
+
+  try{ wsIce = new WebSocket(WSBASE); }
+  catch(e){
+    wsDurum = "hata"; wsHata = e.message || "bağlantı açılamadı";
+    durdurIce(); cizIce(); return;
+  }
+
+  wsIce.onopen = () => {
+    wsDurum = "acik"; denemeSayisi = 0;
+    if(iceMod === "tek"){
+      const sym = ($("#symI").value.trim().toUpperCase()) || "BTCUSDT";
+      $("#symI").value = sym;
+      takip.set(sym, {seviyeler:new Map(), fiyat:0, baslama:Date.now()});
+      abone("SUBSCRIBE", akislar(sym));
+    }
+  };
+
+  wsIce.onmessage = ev => {
+    let d;
+    try{ d = JSON.parse(ev.data); }catch(e){ return; }
+    const simdi = Date.now();
+    sonMesaj = simdi;
+    if(d.result !== undefined) return;              // abonelik cevabı
+    if(d.error){ wsHata = d.error.msg || "abonelik reddedildi"; return; }
+    mesajSayisi++;
+    wsDurum = "akiyor";
+
+    if(Array.isArray(d)){                            // !ticker@arr
+      if(iceMod === "oto"){
+        piyasaIsle(piyasa, d);
+        if(simdi - sonSiralama > SIRALAMA){ sonSiralama = simdi; yenidenSec(simdi); }
+      }
+      return;
+    }
+    const t = takip.get(d.s);
+    if(!t) return;
+    if(d.e === "aggTrade"){
+      t.fiyat = +d.p;
+      islemIsle(t.seviyeler, d.p, +d.q, simdi);
+    }else if(d.e === "depthUpdate"){
+      defterIsle(t.seviyeler, d.b || [], "alis", simdi);
+      defterIsle(t.seviyeler, d.a || [], "satis", simdi);
+      budaHarita(t.seviyeler, simdi, 120000);
+    }
+  };
+
+  wsIce.onerror = () => { wsDurum = "hata"; wsHata = "bağlantı hatası"; };
+
+  wsIce.onclose = ev => {
+    if(!izliyor) return;
+    wsDurum = "kopuk";
+    if(ev && ev.code) wsHata = `bağlantı kapandı (kod ${ev.code})`;
+    denemeSayisi++;
+    if(denemeSayisi > 5){
+      izliyor = false;
+      $("#scanI").textContent = "İzlemeyi başlat";
+      $("#scanI").classList.remove("stop");
+      cizIce();
+      return;
+    }
+    setTimeout(() => { if(izliyor){ if(wsIce){ wsIce.onclose = null; wsIce = null; } baslatIce(); } }, 2000);
+  };
+
+  if(ciz) clearInterval(ciz);
+  ciz = setInterval(cizIce, 900);
+}
+
+function abone(yon, params){
+  if(!wsIce || wsIce.readyState !== 1 || !params.length) return;
+  wsIce.send(JSON.stringify({method:yon, params, id:isteknum++}));
+}
+
+function yenidenSec(simdi){
+  const istenen = secim(piyasa, takip, hedefN, simdi);
+  const cikan = [...takip.keys()].filter(s => !istenen.includes(s));
+  const giren = istenen.filter(s => !takip.has(s));
+  if(cikan.length){
+    abone("UNSUBSCRIBE", cikan.flatMap(akislar));
+    cikan.forEach(s => takip.delete(s));
+  }
+  if(giren.length){
+    giren.forEach(s => takip.set(s, {seviyeler:new Map(), fiyat:0, baslama:simdi}));
+    abone("SUBSCRIBE", giren.flatMap(akislar));
+  }
+}
+
+function cizIce(){
+  if(!izliyor) return;
+  const minOran  = Math.max(1, +$("#oranI").value || 5);
+  const minDolum = Math.max(1, +$("#dolumI").value || 3);
+  const sn = Math.round((Date.now()-baslangic)/1000);
+
+  let liste = [];
+  for(const [sym, t] of takip)
+    for(const a of adaylar(t.seviyeler, minOran, minDolum))
+      liste.push({...a, sym, fiyat:t.fiyat});
+  liste.sort((x,y) => y.oran - x.oran);
+  liste = liste.slice(0, 40);
+
+  if(!mesajSayisi){ $("#outI").innerHTML = `<div class="card">${durumKutu(sn)}</div>`; return; }
+
+  const izlenen = [...takip.keys()];
+  $("#outI").innerHTML = `<div class="card">
+      <div class="head">
+        <div class="sym">${liste.length} şüpheli seviye</div>
+        <div class="when">${izlenen.length} sembol izleniyor<br>${sureStr(sn)}</div>
+      </div>
+      ${iceMod === "oto" ? `<div class="hint" style="margin:0 0 8px">
+        Şu an: ${izlenen.slice(0,8).map(s=>s.replace("USDT","")).join(", ")}${
+          izlenen.length>8 ? ` +${izlenen.length-8}` : ""}</div>` : ""}
+      ${wsDurum !== "akiyor" || Date.now()-sonMesaj > SESSIZ
+        ? `<div class="note" style="margin:0 0 10px">${
+            wsDurum === "kopuk" ? (denemeSayisi > 5
+              ? "Bağlantı kurulamadı, denemeler durduruldu. Yeniden başlatın."
+              : `Bağlantı koptu, yeniden deneniyor (${denemeSayisi}/5)…`)
+            : wsDurum === "hata" ? "Bağlantı hatası."
+            : `${Math.round((Date.now()-sonMesaj)/1000)} saniyedir veri gelmiyor.`}</div>`
+        : ""}
+      <div class="hint" style="margin:0 0 8px">
+        Oran = o fiyattan geçen hacim ÷ orada görülen en büyük miktar.</div>
+      ${liste.length ? liste.map(iceSatir).join("")
+        : `<div class="skeleton">Henüz eşiği aşan seviye yok. İzleme sürüyor.</div>`}
+    </div>`;
+}
+
+/* ---------- yavaş yol: REST ---------- */
+async function restSirala(){
+  try{
+    await kota();
+    const d = await (await fetch(`${API}/ticker/24hr`)).json();
+    if(Array.isArray(d)) piyasaIsle(piyasa, d.map(t => ({s:t.symbol, q:t.quoteVolume, c:t.lastPrice})));
+  }catch(e){ /* atla */ }
+}
+
+async function restSembol(sym, t){
+  const simdi = Date.now();
+  await kota();
+  const d = await (await fetch(`${API}/depth?symbol=${sym}&limit=20`)).json();
+  if(d.bids){
+    defterIsle(t.seviyeler, d.bids, "alis", simdi);
+    defterIsle(t.seviyeler, d.asks, "satis", simdi);
+    budaHarita(t.seviyeler, simdi, 120000);
+  }
+  await kota();
+  const tr = await (await fetch(`${API}/trades?symbol=${sym}&limit=500`)).json();
+  if(Array.isArray(tr)){
+    const enSon = sonIslemId.get(sym) || 0;
+    let yeni = enSon;
+    for(const x of tr){
+      if(x.id <= enSon) continue;
+      if(x.id > yeni) yeni = x.id;
+      t.fiyat = +x.price;
+      islemIsle(t.seviyeler, x.price, +x.qty, simdi);
+    }
+    sonIslemId.set(sym, yeni);
+  }
+}
+
+async function baslatRest(){
+  const note = $("#noteI"); note.hidden = true;
+  piyasa = new Map(); takip = new Map(); sonIslemId = new Map();
+  mesajSayisi = 0; sonSiralama = 0; sonMesaj = 0; wsHata = "";
+  baslangic = Date.now(); izliyor = true; wsDurum = "baglaniyor";
+  $("#scanI").textContent = "İzlemeyi durdur";
+  $("#scanI").classList.add("stop");
+  if(ciz) clearInterval(ciz);
+  ciz = setInterval(cizIce, 900);
+  cizIce();
+
+  if(iceMod === "tek"){
+    const sym = ($("#symI").value.trim().toUpperCase()) || "BTCUSDT";
+    $("#symI").value = sym;
+    takip.set(sym, {seviyeler:new Map(), fiyat:0, baslama:Date.now()});
+  }
+  restDongu();
+}
+
+async function restDongu(){
+  if(!izliyor) return;
+  const simdi = Date.now();
+  try{
+    if(iceMod === "oto" && simdi - sonSiralama > SIRALAMA){
+      sonSiralama = simdi;
+      await restSirala();
+      const istenen = secim(piyasa, takip, Math.min(hedefN, REST_AZAMI), simdi);
+      [...takip.keys()].filter(x => !istenen.includes(x)).forEach(x => takip.delete(x));
+      istenen.filter(x => !takip.has(x))
+        .forEach(x => takip.set(x, {seviyeler:new Map(), fiyat:0, baslama:simdi}));
+    }
+    for(const [sym, t] of takip){
+      if(!izliyor) return;
+      await restSembol(sym, t);
+      mesajSayisi++; sonMesaj = Date.now(); wsDurum = "akiyor";
+    }
+    if(!takip.size && iceMod === "oto") wsDurum = "acik";
+  }catch(e){
+    wsDurum = "hata"; wsHata = "REST isteği başarısız";
+  }
+  if(izliyor) restTimer = setTimeout(restDongu, 1000);
+}
+
+/* ---------- bağlantı testi ---------- */
+const TEST_ADRES = [
+  ["Vadeli · tek akış",  "wss://fstream.binance.com/ws/btcusdt@aggTrade"],
+  ["Vadeli · birleşik",  "wss://fstream.binance.com/stream?streams=btcusdt@aggTrade"],
+  ["Vadeli · tüm piyasa","wss://fstream.binance.com/ws/!ticker@arr"],
+  ["Spot · tek akış",    "wss://stream.binance.com:9443/ws/btcusdt@aggTrade"]
+];
+
+function wsDene(url, sure){
+  return new Promise(res => {
+    let w, bitti = false;
+    const son = (durum, ek) => {
+      if(bitti) return; bitti = true;
+      try{ if(w){ w.onopen=w.onmessage=w.onerror=w.onclose=null; w.close(); } }catch(e){}
+      res({durum, ek});
+    };
+    const t0 = Date.now();
+    const zaman = setTimeout(() => son("sessiz", "açıldı ama veri yok"), sure);
+    try{ w = new WebSocket(url); }
+    catch(e){ clearTimeout(zaman); return son("hata", e.message || "açılamadı"); }
+    w.onmessage = () => { clearTimeout(zaman); son("calisiyor", `${Date.now()-t0} ms`); };
+    w.onerror   = () => { clearTimeout(zaman); son("hata", "bağlantı reddedildi"); };
+    w.onclose   = ev => { clearTimeout(zaman); son("kapandi", `kod ${ev && ev.code || "?"}`); };
+  });
+}
+
+async function restDene(){
+  const t0 = Date.now();
+  try{
+    const r = await fetch(`${API}/depth?symbol=BTCUSDT&limit=5`);
+    const d = await r.json();
+    if(d.bids && d.bids.length) return {durum:"calisiyor", ek:`${Date.now()-t0} ms`};
+    return {durum:"hata", ek: d.msg || "beklenmeyen cevap"};
+  }catch(e){ return {durum:"hata", ek:"ulaşılamadı"}; }
+}
+
+$("#testI").onclick = async () => {
+  $("#testI").disabled = true;
+  $("#testI").textContent = "Test ediliyor…";
+  const satirlar = [];
+  const yaz = () => {
+    $("#testOut").innerHTML = `<table style="margin-top:14px">${satirlar.map(r =>
+      `<tr><td class="k">${r.ad}</td><td class="${
+        r.durum === "calisiyor" ? "up" : r.durum === "sessiz" ? "" : "down"}">${
+        {calisiyor:"çalışıyor", sessiz:"veri yok", hata:"engelli", kapandi:"kapandı",
+         bekle:"…"}[r.durum]}${r.ek ? `<br><span style="color:var(--dim);font-size:11px">${r.ek}</span>` : ""}</td></tr>`
+      ).join("")}</table>`;
+  };
+  satirlar.push({ad:"REST (taramaların yolu)", durum:"bekle", ek:""}); yaz();
+  Object.assign(satirlar[0], await restDene()); yaz();
+  for(const [ad, url] of TEST_ADRES){
+    satirlar.push({ad, durum:"bekle", ek:""}); yaz();
+    Object.assign(satirlar[satirlar.length-1], await wsDene(url, 8000)); yaz();
+  }
+  const wsVar = satirlar.slice(1).some(r => r.durum === "calisiyor");
+  const restVar = satirlar[0].durum === "calisiyor";
+  satirlar.push({ad:"Sonuç", durum: wsVar ? "calisiyor" : restVar ? "sessiz" : "hata",
+    ek: wsVar ? "Canlı yolu kullanabilirsiniz"
+      : restVar ? "WebSocket kapalı — Yavaş (REST) yolunu seçin"
+      : "Binance'e hiç ulaşılamıyor"});
+  yaz();
+  if(!wsVar && restVar){ iceYol = "rest"; cipler("#yollar", YOLLAR, iceYol, yolSec); }
+  $("#testI").disabled = false;
+  $("#testI").textContent = "Bağlantı testi";
+};
+
+function durumKutu(sn){
+  const bosluk = sonMesaj ? Date.now()-sonMesaj : Date.now()-baslangic;
+  const sessiz = bosluk > SESSIZ;
+  const metin = {
+    baglaniyor:"Binance canlı akışına bağlanılıyor…",
+    acik:"Bağlantı kuruldu, ilk veri bekleniyor…",
+    akiyor:"Veri akıyor",
+    kopuk: denemeSayisi > 5 ? "Bağlantı kurulamadı, denemeler durduruldu."
+                            : `Bağlantı koptu, yeniden deneniyor (${denemeSayisi}/5)…`,
+    hata:"Bağlantı hatası",
+    kapali:"İzleme durduruldu"
+  }[wsDurum] || wsDurum;
+
+  return `<div class="progtxt" style="padding:18px 0 4px">${metin}</div>
+    <div class="hint" style="text-align:center">
+      ${sureStr(sn)} · ${nf(mesajSayisi,0)} mesaj${wsHata ? ` · ${wsHata}` : ""}
+      ${sessiz ? `<br><span style="color:var(--gold)">${Math.round(bosluk/1000)} saniyedir veri yok.
+        Binance erişimi engellenmiş olabilir; VPN kullanıyorsanız kapatıp deneyin.</span>` : ""}
+    </div>`;
+}
+
+function iceSatir(s){
+  const alis = s.yon === "alis";
+  const uzak = s.fiyat ? (s.p - s.fiyat)/s.fiyat*100 : 0;
+  return `<div class="hit">
+      <div class="kat" style="color:var(--${alis?'buy':'sell'})">
+        ${nf(s.oran,0)}×<s>${alis?"ALIŞ":"SATIŞ"}</s></div>
+      <div class="mid2">
+        <b>${s.sym.replace("USDT","")}<span style="color:var(--dim)">USDT</span>
+          <span style="color:var(--dim);font-size:12px"> ${s.p}</span>${
+          s.sonBoy > 0 ? "" : `<span style="color:var(--dim);font-size:12px"> · kalktı</span>`}</b>
+        <small>görünen ${kisa(s.maxBoy)} · geçen ${kisa(s.hacim)} · ${s.islem} işlem</small>
+        <div class="minibar"><i style="width:${Math.min(100, s.dolum/20*100)}%"></i></div>
+      </div>
+      <div class="rt"><span>${s.dolum}×</span>
+        <small>yenilendi · ${uzak>=0?'+':''}${nf(uzak,2)}%</small></div>
+    </div>`;
+}
+
 </script>
 </body>
 </html>
