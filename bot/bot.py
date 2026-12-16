@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 Taker · Dönüş alarm botu
-Sitedeki Dönüş kuralını (sürüm 25) tüm Binance USDT vadeli coinlerde canlı tarar
+Sitedeki Dönüş kuralını (sürüm 26) tüm Binance USDT vadeli coinlerde canlı tarar
 ve Telegram'a bildirim gönderir:
 
   SİNYAL   dönüş mumu oluştu → dipte limit alış, hedef, iptal seviyesi
@@ -23,7 +23,7 @@ from logging.handlers import RotatingFileHandler
 
 import requests
 
-SURUM = "1.0"
+SURUM = "1.1"
 KLASOR = os.path.dirname(os.path.abspath(__file__))
 AYAR_DOSYA = os.path.join(KLASOR, "ayarlar.json")
 DURUM_DOSYA = os.path.join(KLASOR, "durum.json")
@@ -92,8 +92,6 @@ def referans_mi(k, i, esik):
     c = k[i]
     if i < 6 or c["l"] <= 0: return False
     if (c["h"] - c["l"]) / c["l"] * 100 < esik: return False
-    for j in range(i - 6, i - 1):
-        if not (c["o"] < k[j]["c"]): return False
     for j in range(i - 2, i):
         if not (c["c"] > k[j]["h"]): return False
     dip = min(x["l"] for x in k[i - 5:i + 1])

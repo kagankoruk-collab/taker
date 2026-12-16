@@ -152,7 +152,7 @@
 <div class="wrap">
 
   <header>
-    <h1><span>Binance Futures · sürüm 25</span>Taker oranı</h1>
+    <h1><span>Binance Futures · sürüm 26</span>Taker oranı</h1>
   </header>
 
   <nav class="tabs" id="tabs">
@@ -169,7 +169,6 @@
         <b>Referans mumu</b>
         <ol>
           <li>Mum içi hareket: (yüksek − düşük) ÷ düşük ≥ eşik</li>
-          <li>Açılış, hemen önceki mum hariç ondan önceki 5 mumun (2–6 mum geri) kapanışlarının hepsinin altında</li>
           <li>Kapanış, önceki 2 mumun iki yükseğinin de üstünde</li>
           <li>Son 6 mumun dibi, referans mumunda ya da bir öncekinde</li>
           <li>Dip bir öncekindeyse o mum kırmızı kapanmış olmalı</li>
@@ -229,7 +228,6 @@
         <b>Referans mumu · tek coin</b>
         <ol>
           <li>Mum içi hareket: (yüksek − düşük) ÷ düşük ≥ eşik</li>
-          <li>Açılış, hemen önceki mum hariç ondan önceki 5 mumun (2–6 mum geri) kapanışlarının hepsinin altında</li>
           <li>Kapanış, önceki 2 mumun iki yükseğinin de üstünde</li>
           <li>Son 6 mumun dibi, referans mumunda ya da bir öncekinde</li>
           <li>Dip bir öncekindeyse o mum kırmızı kapanmış olmalı</li>
@@ -556,18 +554,15 @@ function referansMi(k, i, yuzde){
   // 1) mum içi hareket
   if((c.h - c.l) / c.l * 100 < yuzde) return false;
 
-  // 2) açılış, önceki mum hariç ondan önceki 5 kapanışın altında (i-6 … i-2)
-  for(let j=i-6; j<i-1; j++) if(!(c.o < k[j].c)) return false;
-
-  // 3) kapanış, önceki 2 yükseğin üstünde
+  // 2) kapanış, önceki 2 yükseğin üstünde
   for(let j=i-2; j<i; j++) if(!(c.c > k[j].h)) return false;
 
-  // 4) son 6 mumun dibi nerede
+  // 3) son 6 mumun dibi nerede
   let dip = c.l;
   for(let j=i-5; j<i; j++) if(k[j].l < dip) dip = k[j].l;
   const onceki = k[i-1];
   if(c.l === dip) return true;                       // dip referans mumunda
-  if(onceki.l === dip) return onceki.c < onceki.o;   // 5) dip öncekinde ise kırmızı olmalı
+  if(onceki.l === dip) return onceki.c < onceki.o;   // 4) dip öncekinde ise kırmızı olmalı
   return false;                                      // dip daha eskide
 }
 
