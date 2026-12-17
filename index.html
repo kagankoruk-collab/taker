@@ -164,7 +164,7 @@
 <div class="wrap">
 
   <header>
-    <h1><span>Binance Futures · sürüm 28</span>Taker oranı</h1>
+    <h1><span>Binance Futures · sürüm 29</span>Taker oranı</h1>
   </header>
 
   <nav class="tabs" id="tabs">
@@ -327,10 +327,6 @@
       <div class="field">
         <label>Ayarlar</label>
         <div class="pgrid" id="dipAyarB"></div>
-      </div>
-      <div class="field">
-        <label>Listede göster</label>
-        <div class="chips" id="dipFiltre"></div>
       </div>
       <button class="go" id="scanDC">Taramayı başlat</button>
       <div class="note" id="noteDC" hidden></div>
@@ -1138,37 +1134,49 @@ function bitirD(){
   calisiyorD = false; duruyorD = false;
   $("#scanD").textContent = "Taramayı başlat"; $("#scanD").classList.remove("stop");
 }
-function dipPiyasaCiz(b, {kesik, done, toplam, dun, gunS}){
-  const grup = (ad, liste, sira, en = 150) => liste.length
-    ? `<div class="grp">${ad}<span>${liste.length > en ? `en yeni ${en} / ` : ""}${liste.length}</span></div>`
-      + [...liste].sort(sira).slice(0, en).map(dipSatir).join("") : "";
-  const g1 = b.filter(x => x.durum === "giris_bekliyor");
-  const g2 = b.filter(x => x.durum === "donus_bekliyor" || x.durum === "izleniyor");
-  const g3 = b.filter(x => x.durum === "acik");
-  const g4 = b.filter(x => ["hedef","iptal","sure_doldu","erken_dip"].includes(x.durum));
-  const herhangi = g1.length + g2.length + g3.length + g4.length;
+// Sonuç listesi: 3 sekme (Açık işlem · Giriş bekleyen · Tamamlanan = sadece hedefe ulaşanlar)
+const DIP_SEKME = [
+  {v:"acik",  t:"Açık işlem",     f:x => x.durum === "acik",           s:(x,y) => y.gT - x.gT},
+  {v:"giris", t:"Giriş bekleyen", f:x => x.durum === "giris_bekliyor", s:(x,y) => x.sonT - y.sonT},
+  {v:"hedef", t:"Tamamlanan",     f:x => x.durum === "hedef",          s:(x,y) => y.hT - x.hT}];
+let dipSekme = hafiza.al("dipsekme", "acik"); if(!DIP_SEKME.some(x => x.v === dipSekme)) dipSekme = "acik";
+function dipListe(kap, b){
+  const say = Object.fromEntries(DIP_SEKME.map(x => [x.v, b.filter(x.f).length]));
+  const sek = DIP_SEKME.find(x => x.v === dipSekme), en = 150;
+  const g = b.filter(sek.f).sort(sek.s);
+  const bos = {acik:"Açık işlem yok.", giris:"Giriş bekleyen kurulum yok.", hedef:"Hedefe ulaşan işlem yok."}[sek.v];
+  return `<div class="chips" data-dipsekme="${kap}" style="margin:12px 0 4px">${DIP_SEKME.map(x =>
+      `<button class="chip mini" data-v="${x.v}" aria-pressed="${x.v === dipSekme}">${x.t} · ${say[x.v]}</button>`).join("")}</div>
+    ${g.length ? (g.length > en ? `<div class="hint">En yeni ${en} / ${g.length}</div>` : "") + g.slice(0, en).map(dipSatir).join("")
+               : `<div class="skeleton">${bos}</div>`}`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-dipsekme] [data-v]"); if(!b) return;
+  dipSekme = b.dataset.v; hafiza.koy("dipsekme", dipSekme);
+  const kap = b.parentElement.dataset.dipsekme;
+  if(kap === "outD" && sonDipPiyasa) dipPiyasaCiz(...sonDipPiyasa);
+  if(kap === "outDC" && sonDipCoin) dipCoinCiz();
+});
+let sonDipPiyasa = null;
+function dipPiyasaCiz(b, bilgi){
+  sonDipPiyasa = [b, bilgi];
+  const {kesik, done, toplam, dun, gunS} = bilgi;
   $("#outD").innerHTML = `<div class="card">
       <div class="head">
-        <div class="sym">${herhangi} kurulum</div>
+        <div class="sym">Dip testi</div>
         <div class="when">${ggaa(dun)} 03:00 →<br>${trStr(Date.now())} · 15 dk</div>
       </div>
       ${gunS > 1 ? dipOzet(b) : ""}
-      <div class="hint" style="margin:${gunS > 1 ? 10 : 0}px 0 6px">${kesik ? `Tarama yarıda kesildi: ${done}/${toplam} sembol. ` : ""}
+      <div class="hint" style="margin:${gunS > 1 ? 10 : 0}px 0 0">${kesik ? `Tarama yarıda kesildi: ${done}/${toplam} sembol. ` : ""}
         Büyük sayı = gün açılışından tepeye yükseliş. Saatler TR. "Son" = tepeden sonraki süre sınırının dolduğu an.</div>
-      ${herhangi ? grup("Giriş bekleniyor", g1, (x,y) => x.sonT - y.sonT)
-        + grup("Geri dönüş bekleniyor", g2, (x,y) => x.sonT - y.sonT)
-        + grup("İşlem açık", g3, (x,y) => y.gT - x.gT)
-        + grup("Sonuçlanan", g4, (x,y) => y.tT - x.tT)
-        : `<div class="skeleton">Bu dönemde %${nf(dipAyarOku("dA", false).yuk,0)} yükselişli kurulum yok.</div>`}
+      ${dipListe("outD", b)}
     </div>`;
 }
 
 // ---- tek coin ----
-let duruyorDC = false, calisiyorDC = false, dipGun = +hafiza.al("dipgun", 30), dipFiltre = "islem", sonDipCoin = null;
+let duruyorDC = false, calisiyorDC = false, dipGun = +hafiza.al("dipgun", 30), sonDipCoin = null;
 if(![7,30,90].includes(dipGun)) dipGun = 30;
 cipler("#dipGun", [{v:7,t:"Son 7 gün"},{v:30,t:"Son 30 gün"},{v:90,t:"Son 90 gün"}], dipGun, v => { dipGun = +v; hafiza.koy("dipgun", v); });
-cipler("#dipFiltre", [{v:"islem",t:"İşlemler"},{v:"acik",t:"Açık"},{v:"hepsi",t:"Hepsi"}], dipFiltre,
-  v => { dipFiltre = v; if(sonDipCoin) dipCoinCiz(); });
 $("#scanDC").onclick = () => calisiyorDC ? (duruyorDC = true) : taraDipCoin();
 
 async function taraDipCoin(){
@@ -1205,20 +1213,15 @@ function bitirDC(){
 }
 function dipCoinCiz(){
   const {sym, a, b, n} = sonDipCoin;
-  const canli = ["giris_bekliyor","donus_bekliyor","izleniyor"];
-  const g = dipFiltre === "acik"  ? b.filter(x => x.durum === "acik")
-          : dipFiltre === "islem" ? b.filter(x => x.durum === "hedef" || x.durum === "acik" || canli.includes(x.durum))
-          : b;
   $("#outDC").innerHTML = `<div class="card">
       <div class="head">
-        <div class="sym">${sym}<span style="color:var(--dim);font-size:13px">.P · 15 dk · ${b.length} gün %${nf(dipAyarOku("dB", false).yuk,0)}+ yükseldi</span></div>
+        <div class="sym">${sym}<span style="color:var(--dim);font-size:13px">.P · 15 dk</span></div>
         <div class="when">${trStr(a)}<br>→ ${trStr(Date.now())}</div>
       </div>
       ${dipOzet(b)}
-      <div class="hint" style="margin:10px 0 6px">${nf(n,0)} mum tarandı. Her gün için o günün son kurulum durumu gösterilir.
-        Büyük sayı = gün açılışından tepeye yükseliş. En yeniden eskiye.</div>
-      ${g.length ? [...g].sort((x,y) => y.tT - x.tT).map(dipSatir).join("")
-                 : `<div class="skeleton">${b.length ? "Bu filtreye uyan kayıt yok." : "Bu dönemde kurala uyan yükseliş günü yok."}</div>`}
+      <div class="hint" style="margin:10px 0 0">${nf(n,0)} mum tarandı.
+        Büyük sayı = gün açılışından tepeye yükseliş. Saatler TR.</div>
+      ${dipListe("outDC", b)}
     </div>`;
 }
 
