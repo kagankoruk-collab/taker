@@ -38,7 +38,7 @@
 
   nav.tabs{display:flex;flex-wrap:wrap;gap:5px;background:var(--panel2);border:1px solid var(--line);
     border-radius:12px;padding:4px;margin-bottom:14px}
-  nav.tabs button{flex:1 1 30%;min-width:0;white-space:nowrap;border:0;background:transparent;color:var(--dim);
+  nav.tabs button{flex:1 1 45%;min-width:0;white-space:nowrap;border:0;background:transparent;color:var(--dim);
     font-family:"IBM Plex Sans",sans-serif;font-size:13px;font-weight:600;
     padding:9px 4px;border-radius:9px;cursor:pointer}
   nav.tabs button[aria-pressed="true"]{background:var(--text);color:var(--ink)}
@@ -145,18 +145,6 @@
   .minibar{height:4px;border-radius:3px;background:var(--sell);overflow:hidden;margin-top:5px}
   .minibar i{display:block;height:100%;background:var(--buy)}
 
-  /* --- dip testi --- */
-  .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .pgrid label{font-size:11px;letter-spacing:.06em;margin-bottom:5px}
-  .pgrid input{padding:10px;font-size:16px}
-  .grp{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);
-    font-weight:600;margin:16px 0 4px;display:flex;justify-content:space-between}
-  .grp:first-child{margin-top:4px}
-  .grp span{color:var(--dim)}
-  .hit .rt b{font-weight:600}
-  .hit .mid2 small.sat{display:block;line-height:1.45}
-  .hit .rt.dip{max-width:38%}
-
   /* --- alıcı · satıcı --- */
   .ozet3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
   .ozet3 div{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 8px;text-align:center}
@@ -176,7 +164,7 @@
 <div class="wrap">
 
   <header>
-    <h1><span>Binance Futures · sürüm 30</span>Taker oranı</h1>
+    <h1><span>Binance Futures · sürüm 31</span>Taker oranı</h1>
   </header>
 
   <nav class="tabs" id="tabs">
@@ -184,8 +172,6 @@
     <button data-tab="kural" aria-pressed="true">Dönüş · piyasa</button>
     <button data-tab="kuralcoin" aria-pressed="false">Dönüş · coin</button>
     <button data-tab="mom" aria-pressed="false">Momentum</button>
-    <button data-tab="dip" aria-pressed="false">Dip testi · piyasa</button>
-    <button data-tab="dipcoin" aria-pressed="false">Dip testi · coin</button>
   </nav>
 
   <!-- ============ SEKME: ALICI · SATICI ============ -->
@@ -363,49 +349,6 @@
     <div id="out6"></div>
   </section>
 
-  <!-- ============ SEKME 6: DİP TESTİ · PİYASA ============ -->
-  <section id="p-dip" hidden>
-    <div class="card">
-      <div class="kural" id="dipKuralA"></div>
-      <div class="field">
-        <label>Dönem</label>
-        <div class="chips" id="dipGunP"></div>
-        <div class="hint" id="dipTahmin"></div>
-      </div>
-      <div class="field">
-        <label>Ayarlar</label>
-        <div class="pgrid" id="dipAyarA"></div>
-        <div class="hint">15 dk mumlar. Gün = Binance günlük mumu (TR 03:00). Tüm USDT vadeli kripto coinler taranır;
-          seçilen dönemde %20 yükselen günlerin kurulumları ve sonuçları bugüne kadar izlenir.</div>
-      </div>
-      <button class="go" id="scanD">Taramayı başlat</button>
-      <div class="note" id="noteD" hidden></div>
-    </div>
-    <div id="outD"></div>
-  </section>
-
-  <!-- ============ SEKME 7: DİP TESTİ · COIN ============ -->
-  <section id="p-dipcoin" hidden>
-    <div class="card">
-      <div class="kural" id="dipKuralB"></div>
-      <div class="field">
-        <label for="symD">Sembol</label>
-        <input id="symD" value="NOTUSDT" autocapitalize="characters" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="field">
-        <label>Dönem</label>
-        <div class="chips" id="dipGun"></div>
-      </div>
-      <div class="field">
-        <label>Ayarlar</label>
-        <div class="pgrid" id="dipAyarB"></div>
-      </div>
-      <button class="go" id="scanDC">Taramayı başlat</button>
-      <div class="note" id="noteDC" hidden></div>
-    </div>
-    <div id="outDC"></div>
-  </section>
-
   <!-- ============ SEKME 3: MOMENTUM ============ -->
   <section id="p-mom" hidden>
     <div class="card">
@@ -497,7 +440,7 @@ const HACIM_N = 20, GERI = Math.max(6, HACIM_N);   // kural 6, hacim ortalaması
 $("#tabs").onclick = e => {
   const b = e.target.closest("[data-tab]"); if(!b) return;
   [...$("#tabs").children].forEach(c => c.setAttribute("aria-pressed", c===b));
-  ["tek","kural","kuralcoin","mom","dip","dipcoin"].forEach(k => $("#p-"+k).hidden = b.dataset.tab !== k);
+  ["tek","kural","kuralcoin","mom"].forEach(k => $("#p-"+k).hidden = b.dataset.tab !== k);
   hafiza.koy("sekme", b.dataset.tab);
   window.scrollTo({top:0});
 };
@@ -1105,340 +1048,6 @@ function bitir5(){
   calisiyor5 = false; duruyor5 = false;
   $("#scan5").textContent = "Taramayı başlat"; $("#scan5").classList.remove("stop");
 }
-/* =================== SEKME 6–7: DİP TESTİ =================== */
-const GUN = 864e5, M15 = 9e5;
-const DIP_VARS = [
-  {k:"yuk",   t:"Yükseliş (%)",       v:20, min:1,   step:1},
-  {k:"dus",   t:"Dip derinliği (%)",  v:5,  min:0.5, step:0.5},
-  {k:"mum",   t:"Dip en erken (mum)", v:3,  min:1,   step:1},
-  {k:"donus", t:"Geri dönüş (%)",     v:80, min:10,  max:100, step:5},
-  {k:"saat",  t:"Süre (saat)",        v:12, min:1,   step:1},
-  {k:"hedef", t:"Hedef (%)",          v:2,  min:0.1, step:0.1}];
-const nk = v => nf(v, Number.isInteger(v) ? 0 : 1);
-const fy = n => n == null || !isFinite(n) ? "–" : nf(n, Math.max(2, Math.min(10, 4 - Math.floor(Math.log10(Math.abs(n))))));
-
-function dipAyarCiz(kap, on){
-  $(kap).innerHTML = DIP_VARS.map(x => `<div><label for="${on}${x.k}">${x.t}</label>
-    <input type="number" id="${on}${x.k}" value="${hafiza.al("dip."+x.k, x.v)}" min="${x.min}"${x.max ? ` max="${x.max}"` : ""}
-      step="${x.step}" inputmode="decimal"></div>`).join("");
-  $(kap).oninput = () => dipKuralYaz(dipAyarOku(on, false));
-}
-function dipAyarOku(on, kaydet = true){
-  const P = {};
-  for(const x of DIP_VARS){
-    let v = +$("#"+on+x.k).value;
-    if(!isFinite(v) || v < x.min) v = x.v;
-    if(x.max && v > x.max) v = x.max;
-    P[x.k] = v;
-    if(kaydet) hafiza.koy("dip."+x.k, v);
-  }
-  if(kaydet) for(const o of ["dA","dB"]) for(const x of DIP_VARS){ const el = $("#"+o+x.k); if(el) el.value = P[x.k]; }
-  return P;
-}
-function dipKuralYaz(P){
-  const h = `<b>Kurulum · 15 dk</b>
-    <ol>
-      <li>Gün içinde (TR 03:00 mumu) açılıştan en az %${nk(P.yuk)} yükseliş; tepe aynı gün içinde</li>
-      <li>Dip = tepeden sonraki en düşük fiyat: tepeden en az %${nk(P.dus)} aşağıda ve en erken tepeden sonraki ${nf(P.mum,0)}. mumda; arada yeni zirve yok</li>
-      <li>Dip daha erken mumda kalıp geri dönüş gelirse kurulum iptal</li>
-      <li>Geri dönüş: fiyat düşüşün en az %${nf(P.donus,0)}'ini geri alır, tepeyi geçmeden</li>
-    </ol>
-    <b class="ara">İşlem</b>
-    <ul>
-      <li>Giriş: fiyat tekrar dibe iner (long)</li>
-      <li>Hedef: +%${nk(P.hedef)} · stop yok</li>
-      <li>Geri dönüş ve giriş tepeden sonraki ${nf(P.saat,0)} saat içinde olmalı; dibe gelmeden tepe aşılırsa iptal</li>
-      <li>İptal ya da süre dolarsa, aynı gün tepe aşılırsa sayım yeni tepeden yeniden başlar</li>
-    </ul>`;
-  $("#dipKuralA").innerHTML = h; $("#dipKuralB").innerHTML = h;
-}
-dipAyarCiz("#dipAyarA", "dA"); dipAyarCiz("#dipAyarB", "dB");
-dipKuralYaz(dipAyarOku("dA", false));
-
-// k: kapanmış 15 dk mumlar (artan). Gün başına en fazla bir kayıt (o günün son kurulum durumu).
-function dipTara(k, P, simdi){
-  const N = k.length, W = Math.round(P.saat*4), out = [];
-  const yuk = 1 + P.yuk/100, dus = 1 - P.dus/100, don = P.donus/100;
-  const ilk = (f, s, e) => { for(let j = s; j < e; j++) if(f(k[j])) return j; return -1; };
-  let i0 = 0;
-  while(i0 < N){
-    const gun = Math.floor(k[i0].t/GUN);
-    let i1 = i0; while(i1 < N && Math.floor(k[i1].t/GUN) === gun) i1++;
-    if(k[i0].t % GUN !== 0){ i0 = i1; continue; }           // gün başı verisi yoksa açılış bilinmez
-    const O = k[i0].o;
-    let p = ilk(m => m.h >= O*yuk, i0, i1), son = null;
-    while(p >= 0){
-      const tepe = k[p].h, L = Math.min(N, p + W + 1), bitti = p + W + 1 <= N;
-      const kayit = {gun, acilis:O, tepe, tT:k[p].t, yuk:(tepe/O - 1)*100, sonT:k[p].t + (W+1)*M15};
-      let dip = Infinity, di = -1, r = -1, yeni = -1, neden = null, kk = L;
-      for(let j = p+1; j < L; j++){
-        if(k[j].h > tepe){ yeni = j; neden = "tepe_asildi"; kk = j; break; }
-        if(dip <= tepe*dus && k[j].h >= dip + don*(tepe - dip)){
-          if(di >= p + P.mum) r = j; else neden = "erken_dip";
-          kk = j; break;
-        }
-        if(k[j].l < dip){ dip = k[j].l; di = j; }
-      }
-      const dipBilgi = di >= 0 ? {dip, dT:k[di].t, dipMum:di - p, derinlik:(1 - dip/tepe)*100,
-                                  esik:dip + don*(tepe - dip)} : {};
-      if(r < 0){
-        if(neden === null){
-          if(!bitti){                                         // süre dolmadı, canlı kurulum
-            const gecerli = di >= 0 && dip <= tepe*dus && di >= p + P.mum;
-            son = {...kayit, ...dipBilgi, durum: gecerli ? "donus_bekliyor" : "izleniyor"};
-            break;
-          }
-          neden = "sure_doldu";
-        }
-        son = {...kayit, ...dipBilgi, durum:neden};
-        const up = yeni >= 0 ? yeni : ilk(m => m.h > tepe, neden === "erken_dip" ? kk + 1 : L, N);
-        p = (up >= 0 && up < i1) ? up : -1;
-        continue;
-      }
-      const rec = {...kayit, ...dipBilgi, rT:k[r].t};
-      const g = ilk(m => m.l <= dip, r+1, L), cu = ilk(m => m.h > tepe, r+1, L);
-      if(g < 0 || (cu >= 0 && (cu < g || (cu === g && k[g].c < k[g].o)))){
-        if(g < 0 && cu < 0 && !bitti){ son = {...rec, durum:"giris_bekliyor"}; break; }
-        son = {...rec, durum: (cu >= 0 && (g < 0 || cu <= g)) ? "iptal" : "sure_doldu"};
-        const up = cu >= 0 ? cu : ilk(m => m.h > tepe, L, N);
-        p = (up >= 0 && up < i1) ? up : -1;
-        continue;
-      }
-      const hedef = dip*(1 + P.hedef/100);
-      let v = ilk(m => m.h >= hedef, g, N);
-      if(v === g && k[g].c < k[g].o) v = ilk(m => m.h >= hedef, g+1, N);
-      const gir = {...rec, gT:k[g].t, hedef};
-      let enD = k[g].l;
-      for(let j = g; j < (v >= 0 ? v + 1 : N); j++) if(k[j].l < enD) enD = k[j].l;
-      son = v >= 0 ? {...gir, durum:"hedef", hT:k[v].t, dk:(k[v].t - k[g].t)/6e4, aleyhe:(enD/dip - 1)*100}
-                   : {...gir, durum:"acik", anlik:(simdi/dip - 1)*100, enKotu:(enD/dip - 1)*100};
-      break;
-    }
-    if(son) out.push(son);
-    i0 = i1;
-  }
-  return out;
-}
-
-const DIP_AD = {giris_bekliyor:"Giriş bekleniyor", donus_bekliyor:"Geri dönüş bekleniyor", izleniyor:"Dip oluşuyor",
-  acik:"İşlem açık", hedef:"Hedef", iptal:"tepe aşıldı", sure_doldu:"süre doldu",
-  erken_dip:"dip erken", tepe_asildi:"tepe ertesi gün aşıldı"};
-
-function dipSatir(x){
-  const satir = [`gün ${ggaa(x.gun*GUN)} · tepe ${ggaa(x.tT)} ${hhmm(x.tT)} @ ${fy(x.tepe)}`];
-  const dipTxt = x.dip != null ? `dip ${fy(x.dip)} · −%${nf(x.derinlik,1)} · ${x.dipMum}. mum` : "";
-  let sag = "";
-  if(x.durum === "giris_bekliyor"){
-    satir.push(`${dipTxt} · dönüş ${hhmm(x.rT)}`, `iptal: ${fy(x.tepe)} üstü`);
-    sag = `<b class="up">al ${fy(x.dip)}</b><small>son ${hhmm(x.sonT)}</small>`;
-  }else if(x.durum === "donus_bekliyor"){
-    satir.push(`${dipTxt} · ${hhmm(x.dT)}`);
-    sag = `<b>eşik ${fy(x.esik)}</b><small>son ${hhmm(x.sonT)}</small>`;
-  }else if(x.durum === "izleniyor"){
-    satir.push(x.dip != null ? `şu ana kadar ${dipTxt}` : "tepe yeni oluştu");
-    sag = `<span style="color:var(--dim)">dip oluşuyor</span><small>son ${hhmm(x.sonT)}</small>`;
-  }else if(x.durum === "acik"){
-    satir.push(`giriş ${ggaa(x.gT)} ${hhmm(x.gT)} @ ${fy(x.dip)}`, `hedef ${fy(x.hedef)}`);
-    sag = `<span class="${x.anlik >= 0 ? "up" : "down"}">${x.anlik >= 0 ? "+" : ""}${nf(x.anlik,1)}%</span>
-           <small>en kötü ${nf(x.enKotu,1)}%</small>`;
-  }else if(x.durum === "hedef"){
-    satir.push(`giriş ${ggaa(x.gT)} ${hhmm(x.gT)} @ ${fy(x.dip)}`,
-               `hedef ${fy(x.hedef)}${x.aleyhe < -0.05 ? ` · en kötü ${nf(x.aleyhe,1)}%` : ""}`);
-    sag = `<span class="up">✓ hedef</span><small>${sureYaz(x.dk)}</small>`;
-  }else{
-    if(dipTxt) satir.push(dipTxt);
-    sag = `<span style="color:var(--dim)">✕</span><small>${DIP_AD[x.durum] || x.durum}</small>`;
-  }
-  return `<div class="hit">
-      <div class="kat">%${nf(x.yuk,0)}<s>YÜKSELİŞ</s></div>
-      <div class="mid2">
-        <b>${x.sym.replace("USDT","")}<span style="color:var(--dim)">USDT</span></b>
-        ${satir.map(t => `<small class="sat">${t}</small>`).join("")}
-      </div>
-      <div class="rt dip">${sag}</div>
-    </div>`;
-}
-
-function dipOzet(b){
-  const gir = b.filter(x => x.durum === "hedef" || x.durum === "acik");
-  if(!gir.length) return "";
-  const ok = gir.filter(x => x.durum === "hedef"), ack = gir.filter(x => x.durum === "acik");
-  const oran = ok.length/gir.length*100;
-  const sure = ok.map(x => x.dk).sort((a,b) => a-b), med = sure.length ? sure[Math.floor(sure.length/2)] : 0;
-  return `<div class="scale">
-      <div class="nums">
-        <div><small>Hedefe ulaşan</small><b class="up">${nf(oran,1)}%</b></div>
-        <div style="text-align:right"><small>Girişli işlem</small><b style="font-size:22px">${gir.length}</b></div>
-      </div>
-      <div class="bar"><i style="width:${oran}%"></i><u style="left:${oran}%"></u></div>
-    </div>
-    <table style="margin-top:12px">
-      <tr><td class="k">Hedefe ulaşan</td><td class="up">${ok.length}${ok.length ? ` · medyan ${sureYaz(med)}` : ""}</td></tr>
-      <tr><td class="k">Hâlâ açık</td><td class="${ack.length ? "down" : ""}">${ack.length}${
-        ack.length ? ` · en kötü ${nf(Math.min(...ack.map(x => x.anlik)),1)}%` : ""}</td></tr>
-    </table>`;
-}
-
-// ---- piyasa taraması ----
-let duruyorD = false, calisiyorD = false, kriptoListe = null;
-async function kriptoSemboller(){
-  if(kriptoListe) return kriptoListe;
-  const d = await (await fetch(`${API}/exchangeInfo`)).json();
-  kriptoListe = d.symbols.filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT"
-      && (!s.underlyingType || s.underlyingType === "COIN" || s.underlyingType === "PREMARKET")).map(s => s.symbol);
-  return kriptoListe;
-}
-$("#scanD").onclick = () => calisiyorD ? (duruyorD = true) : taraDip();
-let dipGunP = +hafiza.al("dipgunp", 1); if(![1,3,7,14,30].includes(dipGunP)) dipGunP = 1;
-function dipTahminYaz(){
-  const istek = Math.ceil(((dipGunP + 1)*96 + 1)/1500), dk = Math.max(2, Math.round(520*istek/200 + 0.5));
-  $("#dipTahmin").textContent = `Sembol başına ${nf((dipGunP + 1)*96,0)} mum`
-    + ` · tahmini süre ≈ ${dk} dk${dipGunP > 1 ? " · yeni giren işlemlerin sonucu bugüne kadar izlenir" : ""}`;
-}
-cipler("#dipGunP", [{v:1,t:"Dün + bugün"},{v:3,t:"3 gün"},{v:7,t:"7 gün"},{v:14,t:"14 gün"},{v:30,t:"30 gün"}], dipGunP,
-  v => { dipGunP = +v; hafiza.koy("dipgunp", v); dipTahminYaz(); });
-dipTahminYaz();
-
-async function taraDip(){
-  $("#noteD").hidden = true;
-  const P = dipAyarOku("dA"); dipKuralYaz(P);
-  const simdiMs = Date.now(), gunS = dipGunP, dun = Math.floor(simdiMs/GUN)*GUN - gunS*GUN;
-  calisiyorD = true; duruyorD = false;
-  $("#scanD").textContent = "Durdur"; $("#scanD").classList.add("stop");
-  let liste;
-  try{ liste = await kriptoSemboller(); }
-  catch(e){ bitirD(); return hata("#outD", "Sembol listesi alınamadı.", "Bağlantınızı kontrol edin."); }
-  const bulunan = []; let done = 0;
-  const ekran = () => {
-    $("#outD").innerHTML = `<div class="card"><div class="prog"><i style="width:${Math.round(done/liste.length*100)}%"></i></div>
-      <div class="progtxt">${done} / ${liste.length} sembol · ${bulunan.length} kurulum</div></div>`;
-  };
-  ekran();
-  const kuyruk = [...liste];
-  async function isci(){
-    while(kuyruk.length && !duruyorD){
-      const sym = kuyruk.pop();
-      try{
-        let k;
-        if(gunS <= 1){
-          await kota();
-          const r = await fetch(`${API}/klines?symbol=${sym}&interval=15m&startTime=${dun}&limit=200`);
-          if(r.status === 429 || r.status === 418){ await bekle(3000); kuyruk.push(sym); continue; }
-          const d = await r.json();
-          k = Array.isArray(d) ? d.map(parse) : [];
-        }else{
-          k = await mumlariIndir(sym, "15m", dun, simdiMs + M15, () => {}, () => duruyorD);
-        }
-        if(k.length){
-          const simdi = k[k.length-1].c;
-          const kapali = k.filter(m => m.t + M15 <= Date.now());
-          for(const x of dipTara(kapali, P, simdi)) bulunan.push({sym, ...x});
-        }
-      }catch(e){ /* sembol atlanır */ }
-      done++;
-      if(done % 4 === 0) ekran();
-    }
-  }
-  await Promise.all([...Array(ESZAMANLI)].map(isci));
-  const kesik = duruyorD || kuyruk.length > 0, toplam = liste.length;
-  bitirD();
-  dipPiyasaCiz(bulunan, {kesik, done, toplam, dun, gunS});
-}
-function bitirD(){
-  calisiyorD = false; duruyorD = false;
-  $("#scanD").textContent = "Taramayı başlat"; $("#scanD").classList.remove("stop");
-}
-// Sonuç listesi: 3 sekme (Açık işlem · Giriş bekleyen · Tamamlanan = sadece hedefe ulaşanlar)
-const DIP_SEKME = [
-  {v:"acik",  t:"Açık işlem",     f:x => x.durum === "acik",           s:(x,y) => y.gT - x.gT},
-  {v:"giris", t:"Giriş bekleyen", f:x => x.durum === "giris_bekliyor", s:(x,y) => x.sonT - y.sonT},
-  {v:"hedef", t:"Tamamlanan",     f:x => x.durum === "hedef",          s:(x,y) => y.hT - x.hT}];
-let dipSekme = hafiza.al("dipsekme", "acik"); if(!DIP_SEKME.some(x => x.v === dipSekme)) dipSekme = "acik";
-function dipListe(kap, b){
-  const say = Object.fromEntries(DIP_SEKME.map(x => [x.v, b.filter(x.f).length]));
-  const sek = DIP_SEKME.find(x => x.v === dipSekme), en = 150;
-  const g = b.filter(sek.f).sort(sek.s);
-  const bos = {acik:"Açık işlem yok.", giris:"Giriş bekleyen kurulum yok.", hedef:"Hedefe ulaşan işlem yok."}[sek.v];
-  return `<div class="chips" data-dipsekme="${kap}" style="margin:12px 0 4px">${DIP_SEKME.map(x =>
-      `<button class="chip mini" data-v="${x.v}" aria-pressed="${x.v === dipSekme}">${x.t} · ${say[x.v]}</button>`).join("")}</div>
-    ${g.length ? (g.length > en ? `<div class="hint">En yeni ${en} / ${g.length}</div>` : "") + g.slice(0, en).map(dipSatir).join("")
-               : `<div class="skeleton">${bos}</div>`}`;
-}
-document.addEventListener("click", e => {
-  const b = e.target.closest("[data-dipsekme] [data-v]"); if(!b) return;
-  dipSekme = b.dataset.v; hafiza.koy("dipsekme", dipSekme);
-  const kap = b.parentElement.dataset.dipsekme;
-  if(kap === "outD" && sonDipPiyasa) dipPiyasaCiz(...sonDipPiyasa);
-  if(kap === "outDC" && sonDipCoin) dipCoinCiz();
-});
-let sonDipPiyasa = null;
-function dipPiyasaCiz(b, bilgi){
-  sonDipPiyasa = [b, bilgi];
-  const {kesik, done, toplam, dun, gunS} = bilgi;
-  $("#outD").innerHTML = `<div class="card">
-      <div class="head">
-        <div class="sym">Dip testi</div>
-        <div class="when">${ggaa(dun)} 03:00 →<br>${trStr(Date.now())} · 15 dk</div>
-      </div>
-      ${gunS > 1 ? dipOzet(b) : ""}
-      <div class="hint" style="margin:${gunS > 1 ? 10 : 0}px 0 0">${kesik ? `Tarama yarıda kesildi: ${done}/${toplam} sembol. ` : ""}
-        Büyük sayı = gün açılışından tepeye yükseliş. Saatler TR. "Son" = tepeden sonraki süre sınırının dolduğu an.</div>
-      ${dipListe("outD", b)}
-    </div>`;
-}
-
-// ---- tek coin ----
-let duruyorDC = false, calisiyorDC = false, dipGun = +hafiza.al("dipgun", 30), sonDipCoin = null;
-if(![7,30,90].includes(dipGun)) dipGun = 30;
-cipler("#dipGun", [{v:7,t:"Son 7 gün"},{v:30,t:"Son 30 gün"},{v:90,t:"Son 90 gün"}], dipGun, v => { dipGun = +v; hafiza.koy("dipgun", v); });
-$("#scanDC").onclick = () => calisiyorDC ? (duruyorDC = true) : taraDipCoin();
-
-async function taraDipCoin(){
-  $("#noteDC").hidden = true;
-  const sym = ($("#symD").value.trim().toUpperCase()) || "BTCUSDT"; $("#symD").value = sym;
-  const P = dipAyarOku("dB"); dipKuralYaz(P);
-  const simdiMs = Date.now(), a = Math.floor(simdiMs/GUN)*GUN - dipGun*GUN;
-  calisiyorDC = true; duruyorDC = false;
-  $("#scanDC").textContent = "Durdur"; $("#scanDC").classList.add("stop");
-  const durum = (txt, y) => { $("#outDC").innerHTML = `<div class="card"><div class="prog"><i style="width:${y}%"></i></div>
-    <div class="progtxt">${txt}</div></div>`; };
-  durum("Mumlar indiriliyor…", 3);
-  let k;
-  try{
-    k = await mumlariIndir(sym, "15m", a, simdiMs + M15,
-      n => durum(`${nf(n,0)} mum indirildi`, Math.min(92, n/((simdiMs - a)/M15)*100)), () => duruyorDC);
-  }catch(e){
-    bitirDC();
-    return hata("#outDC", `Binance: ${e.message}`, e.message.includes("symbol") ? "Sembolü kontrol edin (örn. NOTUSDT)." : "");
-  }
-  if(duruyorDC || k.length < 10){
-    bitirDC();
-    return hata("#outDC", duruyorDC ? "Tarama durduruldu." : "Yeterli veri yok.", "");
-  }
-  const simdi = k[k.length-1].c, kapali = k.filter(m => m.t + M15 <= Date.now());
-  const b = dipTara(kapali, P, simdi).map(x => ({sym, ...x}));
-  bitirDC();
-  sonDipCoin = {sym, a, b, n:kapali.length};
-  dipCoinCiz();
-}
-function bitirDC(){
-  calisiyorDC = false; duruyorDC = false;
-  $("#scanDC").textContent = "Taramayı başlat"; $("#scanDC").classList.remove("stop");
-}
-function dipCoinCiz(){
-  const {sym, a, b, n} = sonDipCoin;
-  $("#outDC").innerHTML = `<div class="card">
-      <div class="head">
-        <div class="sym">${sym}<span style="color:var(--dim);font-size:13px">.P · 15 dk</span></div>
-        <div class="when">${trStr(a)}<br>→ ${trStr(Date.now())}</div>
-      </div>
-      ${dipOzet(b)}
-      <div class="hint" style="margin:10px 0 0">${nf(n,0)} mum tarandı.
-        Büyük sayı = gün açılışından tepeye yükseliş. Saatler TR.</div>
-      ${dipListe("outDC", b)}
-    </div>`;
-}
-
 /* =================== SEKME 3: MOMENTUM =================== */
 let momYon = "ikisi", momMod = "piyasa", duruyorM = false, calisiyorM = false;
 
@@ -1674,6 +1283,25 @@ async function taraMom(){
         : "Bu aralıkta kurala uyan iki mumluk seri yok. Eşiği düşürüp tekrar deneyin."}</div>`;
 }
 
+
+// ---- yeni sürüm kontrolü: yayında daha yeni sürüm varsa sayfa kendini yeniler ----
+const SURUM_NO = 31;
+async function surumKontrol(){
+  try{
+    const r = await fetch(location.pathname + "?nc=" + Date.now(), {cache: "no-store"});
+    const m = (await r.text()).match(/sürüm (\d+)/), n = m ? +m[1] : 0;
+    if(n <= SURUM_NO || document.querySelector("button.go.stop")) return;   // tarama sürerken yenileme
+    let once = ""; try{ once = sessionStorage.getItem("taker.surumDeneme") || ""; }catch(e){}
+    if(once === String(n)) return;                                         // aynı sürüme bir kez yönlen
+    try{ sessionStorage.setItem("taker.surumDeneme", String(n)); }catch(e){}
+    location.replace(location.pathname + "?v=" + n);
+  }catch(e){}
+}
+surumKontrol();
+let sonSurumKontrol = Date.now();
+document.addEventListener("visibilitychange", () => {
+  if(document.visibilityState === "visible" && Date.now() - sonSurumKontrol > 60000){ sonSurumKontrol = Date.now(); surumKontrol(); }
+});
 
 // ---- son açılan sekmeyi hatırla ----
 { const s = hafiza.al("sekme", ""); const b = s && document.querySelector(`#tabs [data-tab="${s}"]`); if(b) b.click(); }
