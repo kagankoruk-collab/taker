@@ -5,7 +5,7 @@ Taker · V mumu işlem botu (Binance USDT-M vadeli)
 
 Kural (15 dk, backtest ile aynı):
   V mumu  : mum içi hareket ≥ eşik (%5), kapanış önceki 2 mumun tepesinin üstünde,
-            mumun ya da bir önceki mumun iğnesi son 6 mumun en düşüğü (önceki mumsa kırmızı olmalı)
+            mumun ya da bir önceki mumun iğnesi son 10 mumun en düşüğü (önceki mumsa kırmızı olmalı)
   Dip     : min(V mumu dibi, önceki mumun dibi)        Hedef: V mumunun kapanışı
   İptal   : giriş olmadan fiyat V tepesi + mum boyuna çıkarsa alış emri silinir
   Kademe  : %20 dipte · dolunca %60 dibin %20 altında · dolunca %20 dibin %30 altında (ayarlanabilir)
@@ -26,13 +26,14 @@ from logging.handlers import RotatingFileHandler
 
 import requests
 
-SURUM = "1.1"
+SURUM = "1.2"
 KLASOR = os.path.dirname(os.path.abspath(__file__))
 AYAR_DOSYA = os.path.join(KLASOR, "ayarlar.json")
 DURUM_DOSYA = os.path.join(KLASOR, "durum.json")
 KAYNAK = "https://raw.githubusercontent.com/kagankoruk-collab/taker/main/islem/islem.py"
 TR = timezone(timedelta(hours=3))
 P15 = 900_000
+DIP_MUM = 10            # dip, son 10 mumun (V mumu dahil) en düşüğü olmalı
 GUN = 86_400_000
 log = logging.getLogger("islem")
 
@@ -228,7 +229,7 @@ def v_mumu(k, esik, tepe):
     if not (l <= pl or pc < po): return None
     d = min(l, pl)
     if d <= 0 or c <= d: return None
-    if min(x[3] for x in k[-6:]) < d: return None
+    if min(x[3] for x in k[-DIP_MUM:]) < d: return None
     if not sum(x[5] for x in k[-21:-1]) > 0: return None
     return dict(t=t, dip=d, hedef=c, iptal=h + (h - l), hareket=(h - l) / l * 100)
 

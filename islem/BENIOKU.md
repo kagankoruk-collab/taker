@@ -5,7 +5,7 @@ Binance USDT-M vadelilerde 15 dakikalık V mumu kuralıyla **gerçek emir** aça
 ## Ne yapar
 | Adım | Ne olur |
 |---|---|
-| 🟡 Sinyal | 15 dk mum kapanınca tüm kripto coinlerde V mumu aranır. Bulununca dibe %20'lik limit alış konur. |
+| 🟡 Sinyal | 15 dk mum kapanınca tüm kripto coinlerde V mumu aranır (dip, son 10 mumun en düşüğü olmalı). Bulununca dibe %20'lik limit alış konur. |
 | 🟢 Giriş | Alış dolunca V kapanışına hedef satış (sadece azaltma) konur; bir sonraki kademe kurulur. |
 | Kademeler | %20 dipte → dolunca %60 dibin %20 altında → dolunca %20 dibin %30 altında. |
 | ✅ Hedef | Her kademe V mumunun kapanışında kâr alır. |
