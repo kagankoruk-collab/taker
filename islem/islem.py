@@ -26,7 +26,7 @@ from logging.handlers import RotatingFileHandler
 
 import requests
 
-SURUM = "1.3"
+SURUM = "1.4"
 KLASOR = os.path.dirname(os.path.abspath(__file__))
 AYAR_DOSYA = os.path.join(KLASOR, "ayarlar.json")
 DURUM_DOSYA = os.path.join(KLASOR, "durum.json")
@@ -570,7 +570,7 @@ class Motor:
         if o.get("status") == "FILLED":
             self.kademe_kapandi(isl, kd, sonuc, float(o.get("avgPrice") or self.fiyat.get(isl["sym"], 0)), int(o.get("updateTime") or self.saat()), taker=True)
         else:
-            kd["c_cid"] = cid
+            kd["c_cid"] = cid; kd["c_sonuc"] = sonuc
 
     def pozisyon_yok(self, isl, kd):
         self.bildir("elle", f"✋ <b>{isl['sym']}</b> %{kd['sv']} kademesi: Binance'te pozisyon bulunamadı (elle kapatılmış olabilir). Takipten çıkarıldı.")
@@ -661,7 +661,42 @@ class Motor:
                     except (BinanceHata, BaglantiHata) as e: log.warning("%s emir sorgusu: %s", isl["sym"], e)
                 try: self.kademe_yonet(isl)
                 except (BinanceHata, BaglantiHata) as e: log.warning("%s: %s", isl["sym"], e)
+            if self.saat() - getattr(self, "_esle_t", 0) >= 60_000:
+                self._esle_t = self.saat()
+                try: self.pozisyon_esle()
+                except (BinanceHata, BaglantiHata) as e: log.warning("pozisyon eşleme: %s", e)
             self.temizle()
+
+    def pozisyon_esle(self):
+        """Binance'te pozisyonu sıfır olan ama programda açık kademesi bulunan coinleri bulur (elle kapatılmış).
+        Yanlış alarm olmasın diye iki ardışık kontrolde (en az 1 dakika arayla) pozisyon yoksa ve son 3 dakikada
+        o coinde giriş olmadıysa kademeler 'elle kapandı' olarak takipten çıkarılır."""
+        acik = {}
+        for isl in self.d["islemler"].values():
+            if isl["bitti"]: continue
+            for kd in isl["kd"]:
+                if kd["durum"] == "acik": acik.setdefault(isl["sym"], []).append((isl, kd))
+        bekle = self.d.setdefault("pozsuz", {})
+        if not acik: bekle.clear(); return
+        poz = self.hesap(taze=True)["pozisyonlar"]
+        for sym in list(bekle):
+            if sym not in acik or abs(poz.get(sym, 0)) > 0: del bekle[sym]
+        for sym, liste in acik.items():
+            if abs(poz.get(sym, 0)) > 0: continue
+            if any(self.saat() - max(kd.get("giris_t", 0), isl.get("olusma", 0)) < 180_000 for isl, kd in liste): continue
+            if sym not in bekle: bekle[sym] = self.saat(); continue
+            if self.saat() - bekle[sym] < 55_000: continue
+            del bekle[sym]
+            m = self.fiyat.get(sym, 0); say = 0
+            for isl, kd in liste:
+                if kd.get("tp_cid"):
+                    try: self.hedef_durumu(isl, kd, self.b.iptal(sym, kd["tp_cid"]))
+                    except (BinanceHata, BaglantiHata) as e: log.warning("%s hedef emri silinemedi: %s", sym, e)
+                if kd["durum"] == "acik":
+                    self.kademe_kapandi(isl, kd, "elle", m, bildir=False); say += 1
+            if say:
+                self.bildir("elle", f"✋ <b>{sym}</b>: Binance'te pozisyon yok (elle kapatılmış). {say} kademe takipten çıkarıldı. "
+                                    f"Kurala göre hâlâ geçerliyse /gecmis yeniden ile tekrar girilebilir.")
 
     def emir_esle(self, isl, kd, acik):
         sym = isl["sym"]
@@ -679,7 +714,7 @@ class Motor:
             if kd["durum"] == "acik" and kd.get("c_cid") and kd["c_cid"] not in acik:
                 o = self.b.sorgu(sym, kd["c_cid"])
                 if o.get("status") == "FILLED":
-                    self.kademe_kapandi(isl, kd, "sure", float(o.get("avgPrice") or 0), int(o.get("updateTime") or self.saat()), taker=True)
+                    self.kademe_kapandi(isl, kd, kd.pop("c_sonuc", "sure"), float(o.get("avgPrice") or 0), int(o.get("updateTime") or self.saat()), taker=True)
                 elif o.get("status") in ("CANCELED", "EXPIRED", "REJECTED"): kd.pop("c_cid", None)
 
     def temizle(self):
@@ -698,7 +733,7 @@ class Motor:
             for isl in [i for i in self.d["islemler"].values() if not i["bitti"]]:
                 for kd in isl["kd"]:
                     if kd["durum"] == "emirde": self.emir_sil(isl, kd, "kapat komutu")
-                    if kd["durum"] in ("bekliyor", "hazir"): kd["durum"] = "iptal"
+                    if kd["durum"] in ("bekliyor", "hazir"): kd["durum"] = "iptal"; kd["neden"] = "kapat komutu"
                 for kd in isl["kd"]:
                     if kd["durum"] == "acik": self.piyasa_kapat(isl, kd, "kapat")
                 self.bitti_mi(isl)
@@ -934,9 +969,13 @@ class Uygulama:
             return "<b>Takipteki işlemler</b>\n" + "\n".join(satir)
 
     def gecmis_baslat(self, yeniden=False):
-        def is_():
-            if getattr(self, "_gecmis_calisiyor", False): return
+        with self.m.kilit:
+            if getattr(self, "_gecmis_calisiyor", False):            # çalışan kontrol bitince sıradaki çalışır
+                once = getattr(self, "_gecmis_sira", False)
+                self._gecmis_sira = True if (once is True or yeniden) else "normal"
+                self.gonder("⏳ Bir kontrol zaten çalışıyor; bitince senin isteğin de çalıştırılacak."); return
             self._gecmis_calisiyor = True
+        def is_():
             try:
                 say = self.m.gecmis_tara(yeniden=yeniden); self.kaydet()
                 self.gonder(f"🔎 <b>Son 7 gün kontrol edildi</b>{' (elle kapatılanlar dahil)' if yeniden else ''}\nGirişi bekleyen {say['bekleyen']} sinyale emir kondu · "
@@ -944,7 +983,11 @@ class Uygulama:
                             f"{say['iptal']} iptal · {say['biten']} bitmiş")
             except Exception as e:
                 log.exception("geçmiş tarama"); self.gonder(f"⚠️ Geçmiş tarama yapılamadı: {e}")
-            finally: self._gecmis_calisiyor = False
+            finally:
+                with self.m.kilit:
+                    self._gecmis_calisiyor = False
+                    sira = getattr(self, "_gecmis_sira", False); self._gecmis_sira = False
+                if sira: self.gecmis_baslat(yeniden=(sira is True))
         threading.Thread(target=is_, daemon=True).start()
 
     def guncelle(self):

@@ -12,6 +12,8 @@ Binance USDT-M vadelilerde 15 dakikalık V mumu kuralıyla **gerçek emir** aça
 | ⏱ Süre | Bir kademe girişinden 7 gün sonra hedefe varmadıysa piyasa fiyatından kapanır. |
 | ✕ İptal | Giriş olmadan fiyat V tepesi + mum boyuna çıkarsa alış emri silinir. İlk kademe kapanınca dolmamış derin emirler silinir. |
 
+Program dakikada bir Binance'teki pozisyonlarla karşılaştırma yapar; elle kapattığın pozisyonları fark edip takipten çıkarır ve bildirir.
+
 Binance çoğu coinde fiyatın %15'inden uzak limit emri kabul etmediği için derin alışlar ve hedef satışlar fiyat yaklaşınca konur. Program fiyatları 5 saniyede bir izler.
 
 ## Telegram komutları
