@@ -26,7 +26,7 @@ from logging.handlers import RotatingFileHandler
 
 import requests
 
-SURUM = "1.2"
+SURUM = "1.3"
 KLASOR = os.path.dirname(os.path.abspath(__file__))
 AYAR_DOSYA = os.path.join(KLASOR, "ayarlar.json")
 DURUM_DOSYA = os.path.join(KLASOR, "durum.json")
@@ -358,7 +358,13 @@ class Motor:
             out.append((s, "acik", sanal))
         return out
 
-    def gecmis_tara(self, saat=168, hiz=4.0):
+    @staticmethod
+    def elle_kapandi(isl):
+        """İşlem sen kapattığın için mi bitti (Binance'ten elle, /kapat ya da emri elle silerek)?"""
+        return isl["bitti"] and any(k.get("sonuc") in ("elle", "kapat") or k.get("neden") in ("kapat komutu", "emir silindi")
+                                    for k in isl["kd"])
+
+    def gecmis_tara(self, saat=168, hiz=4.0, yeniden=False):
         """Son `saat` saatin sinyallerini oynatır. Girişi bekleyenlere dip emri konur; kurallara göre açık olması
         gereken ve fiyatı dibin altında (zararda) olanlara hemen katılınır. Kârdaki açık işlemlere girilmez."""
         an = self.saat(); limit = min(1000, int(saat * 4) + 40)
@@ -376,7 +382,8 @@ class Motor:
         say = dict(bekleyen=0, zararda=0, karda=0, iptal=0, biten=0)
         with self.kilit:
             self.fiyat_yenile()
-            mevcut = {(i["sym"], i["t"]) for i in self.d["islemler"].values()} | {(g["sym"], g["t"]) for g in self.d.get("gecmis", [])}
+            mevcut = {(i["sym"], i["t"]) for i in self.d["islemler"].values() if not (yeniden and self.elle_kapandi(i))} | \
+                     {(g["sym"], g["t"]) for g in self.d.get("gecmis", [])}
             for sym, k in sonuc:
                 if not k or len(k) < 30 or not self.fiyat.get(sym): continue
                 m = self.fiyat[sym]
@@ -785,6 +792,7 @@ class Uygulama:
                         "/baslat – yeni sinyallerle işlem açmaya başla\n/durdur – yeni işlem açma (açıklar devam eder)\n"
                         "/kapat EVET – tüm emirleri sil, tüm pozisyonları piyasadan kapat\n"
                         "/gecmis – son 7 günün girişi bekleyen ve zarardaki sinyallerini ekle\n"
+                        "/gecmis yeniden – aynısı, elle kapattığın işlemler de dahil\n"
                         "/sessiz – sadece giriş ve kapanışları bildir\n/ac – tüm bildirimleri aç\n/guncelle – programı GitHub'dan güncelle")
         elif k == "/durum": self.gonder(self.durum_metni())
         elif k == "/pozisyonlar": self.gonder(self.pozisyon_metni())
@@ -795,8 +803,11 @@ class Uygulama:
             self.gonder("▶️ Yeni sinyallerde işlem açılacak.\n" + self.kisa_ayar() + "\nSon 7 günün sinyalleri de kontrol ediliyor (1–2 dakika)…")
             self.gecmis_baslat()
         elif k == "/gecmis":
+            yeniden = bool(arg) and arg[0].lower() == "yeniden"
             if not self.durum.get("yeni_sinyal"): self.gonder("Önce /baslat yaz; geçmiş sinyaller sadece işlem açıkken eklenir.")
-            else: self.gonder("Son 7 günün sinyalleri kontrol ediliyor (1–2 dakika)…"); self.gecmis_baslat()
+            else:
+                self.gonder("Son 7 günün sinyalleri kontrol ediliyor" + (" (elle kapattıkların dahil)" if yeniden else "") + " (1–2 dakika)…")
+                self.gecmis_baslat(yeniden=yeniden)
         elif k == "/durdur":
             with self.m.kilit: self.durum["yeni_sinyal"] = False
             self.gonder("⏸ Yeni işlem açılmayacak. Açık işlemler ve emirler kurallara göre devam ediyor.")
@@ -922,13 +933,13 @@ class Uygulama:
             if len(aktif) > 40: satir.append(f"… ve {len(aktif) - 40} işlem daha")
             return "<b>Takipteki işlemler</b>\n" + "\n".join(satir)
 
-    def gecmis_baslat(self):
+    def gecmis_baslat(self, yeniden=False):
         def is_():
             if getattr(self, "_gecmis_calisiyor", False): return
             self._gecmis_calisiyor = True
             try:
-                say = self.m.gecmis_tara(); self.kaydet()
-                self.gonder(f"🔎 <b>Son 7 gün kontrol edildi</b>\nGirişi bekleyen {say['bekleyen']} sinyale emir kondu · "
+                say = self.m.gecmis_tara(yeniden=yeniden); self.kaydet()
+                self.gonder(f"🔎 <b>Son 7 gün kontrol edildi</b>{' (elle kapatılanlar dahil)' if yeniden else ''}\nGirişi bekleyen {say['bekleyen']} sinyale emir kondu · "
                             f"zararda olan {say['zararda']} işleme katılındı\nAtlanan: {say['karda']} kârda açık · "
                             f"{say['iptal']} iptal · {say['biten']} bitmiş")
             except Exception as e:

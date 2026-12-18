@@ -28,7 +28,8 @@ Binance çoğu coinde fiyatın %15'inden uzak limit emri kabul etmediği için d
   - `/ayar sure 7` gün
   - `/ayar esik 5` · `/ayar tepe 2` · `/ayar iptal ac`
 - `/baslat` yeni sinyallerde işlem açmaya başla (ilk açılışta kapalıdır). Başlarken son 7 günün sinyallerini de kurallara göre oynatır: girişi bekleyenlere dip emri koyar, kurallara göre açık olması gereken ve fiyatı dibin altında olanlara hemen katılır (süreler asıl girişten sayılır). Kârdaki açık işlemlere girmez.
-- `/gecmis` aynı geçmiş kontrolünü elle çalıştırır (program kapalı kaldıysa kaçan sinyaller için; açılışta da kendiliğinden çalışır)
+- `/gecmis` aynı geçmiş kontrolünü elle çalıştırır (program kapalı kaldıysa kaçan sinyaller için; açılışta da kendiliğinden çalışır). Elle kapattığın işlemlere tekrar girmez.
+- `/gecmis yeniden` aynısı, elle kapattığın (Binance'ten, /kapat ile ya da emri silerek) ve kurala göre hâlâ geçerli olan işlemlere de yeniden girer
 - `/durdur` yeni işlem açma; açık işlemler kurallara göre devam eder
 - `/kapat EVET` tüm emirleri sil, tüm program pozisyonlarını piyasa fiyatından kapat
 - `/sessiz` · `/ac` sinyal ve iptal bildirimlerini kapat / aç
