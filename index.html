@@ -157,6 +157,18 @@
   .hit .mid2 small.sat{display:block;line-height:1.45}
   .hit .rt.dip{max-width:38%}
 
+  /* --- alıcı · satıcı --- */
+  .ozet3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+  .ozet3 div{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 8px;text-align:center}
+  .ozet3 small{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin-bottom:3px}
+  .ozet3 b{font-family:"IBM Plex Mono",monospace;font-size:15px;font-weight:600}
+  .lej{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--dim);margin-top:6px}
+  .lej i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+  .tape tr.sec td{background:rgba(245,196,81,.10)}
+  #p-tek .tape table{font-size:11.5px}
+  #p-tek .tape td{padding:6px 3px;white-space:nowrap;text-align:right}
+  #p-tek .tape td:first-child{text-align:left;padding-left:0}
+
   @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -164,16 +176,76 @@
 <div class="wrap">
 
   <header>
-    <h1><span>Binance Futures · sürüm 29</span>Taker oranı</h1>
+    <h1><span>Binance Futures · sürüm 30</span>Taker oranı</h1>
   </header>
 
   <nav class="tabs" id="tabs">
+    <button data-tab="tek" aria-pressed="false">Alıcı · satıcı</button>
     <button data-tab="kural" aria-pressed="true">Dönüş · piyasa</button>
     <button data-tab="kuralcoin" aria-pressed="false">Dönüş · coin</button>
     <button data-tab="mom" aria-pressed="false">Momentum</button>
     <button data-tab="dip" aria-pressed="false">Dip testi · piyasa</button>
     <button data-tab="dipcoin" aria-pressed="false">Dip testi · coin</button>
   </nav>
+
+  <!-- ============ SEKME: ALICI · SATICI ============ -->
+  <section id="p-tek" hidden>
+    <div class="card">
+      <div class="field">
+        <label for="symT">Sembol</label>
+        <input id="symT" value="BTCUSDT" autocapitalize="characters" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="field">
+        <label>Neye bakılsın</label>
+        <div class="chips" id="modT"></div>
+      </div>
+      <div class="field">
+        <label>Mum</label>
+        <div class="chips" id="tfT"></div>
+      </div>
+      <div id="tekAlan">
+        <div class="field row">
+          <div><label for="dT">Tarih</label><input type="date" id="dT"></div>
+          <div><label for="tT">Saat (TR)</label><input type="time" id="tT"></div>
+        </div>
+        <div class="field">
+          <label>Hazır</label>
+          <div class="chips">
+            <button class="chip mini" data-ot="1">Son kapanan mum</button>
+            <button class="chip mini" data-ot="0">Açık mum</button>
+            <button class="chip mini" data-geri="15">15 dk önce</button>
+            <button class="chip mini" data-geri="60">1 saat önce</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Grafikte önceki mum sayısı</label>
+          <div class="chips" id="adetT"></div>
+        </div>
+      </div>
+      <div id="aralikAlan" hidden>
+        <div class="field row">
+          <div><label for="dA1">Başlangıç</label><input type="date" id="dA1"></div>
+          <div><label for="tA1">Saat (TR)</label><input type="time" id="tA1"></div>
+        </div>
+        <div class="field row">
+          <div><label for="dA2">Bitiş</label><input type="date" id="dA2"></div>
+          <div><label for="tA2">Saat (TR)</label><input type="time" id="tA2"></div>
+        </div>
+        <div class="field">
+          <label>Hazır aralık</label>
+          <div class="chips">
+            <button class="chip mini" data-ar="30">Son 30 dk</button>
+            <button class="chip mini" data-ar="60">Son 1 saat</button>
+            <button class="chip mini" data-ar="240">Son 4 saat</button>
+            <button class="chip mini" data-ar="1440">Son 1 gün</button>
+          </div>
+        </div>
+      </div>
+      <button class="go" id="goT">Göster</button>
+      <div class="hint">Alış = agresif alıcıların (piyasa emriyle alanların) hacmi, satış = agresif satıcıların hacmi. Limit emirle bekleyenler bu orana girmez; onlar karşı tarafı karşılar.</div>
+    </div>
+    <div id="outT"></div>
+  </section>
 
   <!-- ============ SEKME 4: DÖNÜŞ KURALI ============ -->
   <section id="p-kural">
@@ -425,7 +497,8 @@ const HACIM_N = 20, GERI = Math.max(6, HACIM_N);   // kural 6, hacim ortalaması
 $("#tabs").onclick = e => {
   const b = e.target.closest("[data-tab]"); if(!b) return;
   [...$("#tabs").children].forEach(c => c.setAttribute("aria-pressed", c===b));
-  ["kural","kuralcoin","mom","dip","dipcoin"].forEach(k => $("#p-"+k).hidden = b.dataset.tab !== k);
+  ["tek","kural","kuralcoin","mom","dip","dipcoin"].forEach(k => $("#p-"+k).hidden = b.dataset.tab !== k);
+  hafiza.koy("sekme", b.dataset.tab);
   window.scrollTo({top:0});
 };
 
@@ -507,6 +580,147 @@ async function mumlariIndir(sym, interval, from, to, ilerle, iptal){
     cur = hepsi[hepsi.length-1].t + step;
   }
   return hepsi;
+}
+
+
+/* =================== SEKME: ALICI · SATICI =================== */
+let modT = hafiza.al("tek.mod", "tek"); if(!["tek","aralik"].includes(modT)) modT = "tek";
+let tfT = hafiza.al("tek.tf", "15m"); if(!IV[tfT]) tfT = "15m";
+let adetT = +hafiza.al("tek.adet", "48") || 48;
+$("#symT").value = hafiza.al("tek.sym", "BTCUSDT");
+cipler("#modT", [{v:"tek",t:"Tek mum"},{v:"aralik",t:"Zaman aralığı"}], modT, v => { modT = v; hafiza.koy("tek.mod", v); modGoster(); });
+cipler("#tfT", TF_LISTE, tfT, v => { tfT = v; hafiza.koy("tek.tf", v); });
+cipler("#adetT", [{v:"24",t:"24"},{v:"48",t:"48"},{v:"96",t:"96"},{v:"200",t:"200"}], String(adetT), v => { adetT = +v; hafiza.koy("tek.adet", v); });
+function modGoster(){ $("#tekAlan").hidden = modT !== "tek"; $("#aralikAlan").hidden = modT !== "aralik"; }
+modGoster();
+const simdiAcik = () => { const st = IV[tfT], n = Date.now(); return n - n % st; };
+setTR("#dT", "#tT", simdiAcik() - IV[tfT]);
+setTR("#dA1", "#tA1", Date.now() - 60*6e4); setTR("#dA2", "#tA2", Date.now());
+$("#p-tek").addEventListener("click", e => {
+  const b = e.target.closest("[data-ot],[data-geri],[data-ar]"); if(!b) return;
+  if(b.dataset.ot !== undefined){ setTR("#dT", "#tT", simdiAcik() - (+b.dataset.ot) * IV[tfT]); tekGoster(); }
+  else if(b.dataset.geri){ setTR("#dT", "#tT", Date.now() - b.dataset.geri*6e4); tekGoster(); }
+  else { setTR("#dA1", "#tA1", Date.now() - b.dataset.ar*6e4); setTR("#dA2", "#tA2", Date.now()); tekGoster(); }
+});
+$("#goT").onclick = () => tekGoster();
+$("#symT").addEventListener("keydown", e => { if(e.key === "Enter") tekGoster(); });
+
+const satisQ = k => k.qvol - k.bQuote;
+const alisYuzde = k => k.qvol > 0 ? k.bQuote / k.qvol * 100 : 50;
+
+function olcekCiz(alis, satis){
+  const top = alis + satis, a = top > 0 ? alis / top * 100 : 50;
+  return `<div class="scale">
+    <div class="nums"><div><small>Agresif alış</small><b class="up">${nf(a,1)}%</b></div>
+      <div style="text-align:right"><small>Agresif satış</small><b class="down">${nf(100-a,1)}%</b></div></div>
+    <div class="bar"><i style="width:${a}%"></i><u style="left:50%"></u></div>
+    <div class="mid"><s></s><em>50</em></div></div>`;
+}
+
+function grafikCiz(m, secT){
+  if(m.length < 2) return "";
+  const W = 540, H1 = 150, H2 = 90, G = 12, H = H1 + G + H2, pad = 4, n = m.length, bw = (W - 2*pad) / n;
+  const x = i => pad + bw * (i + .5);
+  const hi = Math.max(...m.map(k => k.h)), lo = Math.min(...m.map(k => k.l)), pr = (hi - lo) || hi * .01;
+  const yp = v => 6 + (H1 - 12) * (1 - (v - lo) / pr);
+  const del = m.map(k => k.bQuote - satisQ(k)); let cvd = 0; const cv = del.map(d => cvd += d);
+  const dm = Math.max(...del.map(Math.abs)) || 1, cmx = Math.max(...cv.map(Math.abs)) || 1;
+  const y0 = H1 + G + H2/2;
+  const yd = v => y0 - (H2/2 - 4) * v / dm, yc = v => y0 - (H2/2 - 4) * v / cmx;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Fiyat, delta ve kümülatif delta grafiği">`;
+  svg += `<rect x="0" y="0" width="${W}" height="${H1}" fill="none"/>`;
+  m.forEach((k, i) => {   // mumlar
+    const r = k.c >= k.o, col = r ? "var(--buy)" : "var(--sell)", cx = x(i), w = Math.max(1, bw * .62);
+    svg += `<line x1="${cx}" x2="${cx}" y1="${yp(k.h)}" y2="${yp(k.l)}" stroke="${col}" stroke-width="1"/>`;
+    const y1 = yp(Math.max(k.o, k.c)), y2 = yp(Math.min(k.o, k.c));
+    svg += `<rect x="${cx - w/2}" y="${y1}" width="${w}" height="${Math.max(1, y2 - y1)}" fill="${col}"/>`;
+    if(k.t === secT) svg += `<rect x="${cx - bw/2}" y="0" width="${bw}" height="${H}" fill="rgba(245,196,81,.13)"/>`;
+  });
+  svg += `<line x1="0" x2="${W}" y1="${y0}" y2="${y0}" stroke="var(--line)"/>`;
+  del.forEach((d, i) => { const cx = x(i), w = Math.max(1, bw * .62);
+    svg += `<rect x="${cx - w/2}" y="${Math.min(y0, yd(d))}" width="${w}" height="${Math.max(1, Math.abs(yd(d) - y0))}" fill="${d >= 0 ? "var(--buy)" : "var(--sell)"}" opacity=".55"/>`; });
+  svg += `<polyline fill="none" stroke="var(--gold)" stroke-width="1.6" points="${cv.map((v, i) => x(i) + "," + yc(v)).join(" ")}"/>`;
+  svg += `<text x="${W - 4}" y="12" text-anchor="end" font-size="11" fill="var(--dim)" font-family="IBM Plex Mono">${fyz(hi)}</text>`;
+  svg += `<text x="${W - 4}" y="${H1 - 2}" text-anchor="end" font-size="11" fill="var(--dim)" font-family="IBM Plex Mono">${fyz(lo)}</text>`;
+  return svg + `</svg><div class="lej"><span><i style="background:var(--buy)"></i>alış ağırlıklı mum / delta</span>
+    <span><i style="background:var(--sell)"></i>satış ağırlıklı</span><span><i style="background:var(--gold)"></i>kümülatif delta (CVD)</span></div>`;
+}
+const fyz = v => { if(!v) return "0"; const b = Math.max(2, Math.min(8, 4 - Math.floor(Math.log10(Math.abs(v))))); return nf(v, b); };
+
+function serit(m, secT){
+  const sonGun = m.length ? ggaa(m[m.length - 1].t) : "";
+  const zmn = t => tfT === "1d" ? ggaa(t) : (ggaa(t) === sonGun ? hhmm(t) : ggaa(t) + " " + hhmm(t));
+  const sat = [...m].reverse().slice(0, 300).map(k => {
+    const a = alisYuzde(k), d = k.bQuote - satisQ(k), deg = (k.c / k.o - 1) * 100;
+    return `<tr${k.t === secT ? ' class="sec"' : ""}><td>${zmn(k.t)}</td><td>${fyz(k.c)}</td>
+      <td class="${deg >= 0 ? "up" : "down"}">${nf(deg,2)}</td><td>${kisa(k.qvol)}</td>
+      <td class="${a >= 50 ? "up" : "down"}">${nf(a,1)}</td><td class="${d >= 0 ? "up" : "down"}">${d >= 0 ? "+" : "−"}${kisa(Math.abs(d))}</td></tr>`;
+  }).join("");
+  return `<div class="sub">Mum mum (yeniden eskiye) · saatler ${sonGun} TR</div><div class="tape"><table>
+    <thead><tr><td>Zaman</td><td>Kapanış</td><td>Değ%</td><td>Hacim</td><td>Alış%</td><td>Delta</td></tr></thead>${sat}</table></div>`;
+}
+
+function tabloCiz(ozet){
+  return `<table>${ozet.map(([k, v, c]) => `<tr><td class="k">${k}</td><td${c ? ` class="${c}"` : ""}>${v}</td></tr>`).join("")}</table>`;
+}
+
+let tekNo = 0;
+async function tekGoster(){
+  const sym = ($("#symT").value || "").trim().toUpperCase().replace(/\.P$/, "");
+  if(!sym){ hata("#outT", "Sembol yazın."); return; }
+  hafiza.koy("tek.sym", sym);
+  const no = ++tekNo, st = IV[tfT];
+  $("#outT").innerHTML = `<div class="card"><div class="skeleton">Yükleniyor…</div></div>`;
+  try{
+    if(modT === "tek"){
+      const sec = okuTR("#dT", "#tT"); if(sec === null){ hata("#outT", "Tarih ve saat seçin."); return; }
+      const t0 = sec - (sec % st);
+      await kota();
+      const r = await fetch(`${API}/klines?symbol=${sym}&interval=${tfT}&endTime=${t0 + st - 1}&limit=${Math.min(1500, adetT + 1)}`);
+      const d = await r.json();
+      if(!Array.isArray(d)) throw new Error(d.msg || "istek reddedildi");
+      if(no !== tekNo) return;
+      const m = d.map(parse); const k = m.find(x => x.t === t0) || m[m.length - 1];
+      if(!k){ hata("#outT", "Bu zamanda mum yok.", "Coin o tarihte listelenmemiş olabilir."); return; }
+      const acik = k.t + st > Date.now(), sat = satisQ(k), del = k.bQuote - sat, deg = (k.c / k.o - 1) * 100;
+      const onc = m.filter(x => x.t < k.t).slice(-20), ort = onc.length ? onc.reduce((a, x) => a + x.qvol, 0) / onc.length : 0;
+      $("#outT").innerHTML = `<div class="card">
+        <div class="head"><div class="sym">${sym}</div><div class="when">${tfAd(tfT)} · ${trStr(k.t)}–${hhmm(k.t + st)}${acik ? ' · <span class="up">açık mum</span>' : ''}</div></div>
+        ${olcekCiz(k.bQuote, sat)}
+        ${tabloCiz([["Açılış / Kapanış", `${fyz(k.o)} → ${fyz(k.c)}`],["Değişim", nf(deg,2)+"%", deg >= 0 ? "up" : "down"],
+          ["Yüksek / Düşük", `${fyz(k.h)} / ${fyz(k.l)}`],["Mum boyu", nf((k.h / k.l - 1) * 100, 2) + "%"],
+          ["Hacim", kisa(k.qvol) + " $" + (ort ? ` · önceki 20 mum ort. ${nf(k.qvol / ort, 1)} kat` : "")],
+          ["İşlem sayısı", nf(k.n, 0)],["Agresif alış", kisa(k.bQuote) + " $", "up"],["Agresif satış", kisa(sat) + " $", "down"],
+          ["Delta (alış − satış)", (del >= 0 ? "+" : "−") + kisa(Math.abs(del)) + " $", del >= 0 ? "up" : "down"]])}
+        <div class="sub">Son ${m.length} mum · fiyat, delta ve kümülatif delta</div>${grafikCiz(m, k.t)}
+        ${serit(m, k.t)}</div>`;
+    } else {
+      const a = okuTR("#dA1", "#tA1"), b = okuTR("#dA2", "#tA2");
+      if(a === null || b === null || b <= a){ hata("#outT", "Başlangıç ve bitişi kontrol edin.", "Bitiş başlangıçtan sonra olmalı."); return; }
+      const bas = a - (a % st), adet = Math.ceil((b - bas) / st);
+      if(adet > AZAMI){ hata("#outT", "Aralık çok uzun.", `${tfAd(tfT)} mumla en fazla ${nf(AZAMI,0)} mum; daha büyük zaman dilimi seçin.`); return; }
+      const m = (await mumlariIndir(sym, tfT, bas, b, () => {}, () => no !== tekNo)).filter(k => k.t < b);
+      if(no !== tekNo) return;
+      if(!m.length){ hata("#outT", "Bu aralıkta mum yok."); return; }
+      const q = m.reduce((s, k) => s + k.qvol, 0), al = m.reduce((s, k) => s + k.bQuote, 0), sat = q - al;
+      const v = m.reduce((s, k) => s + k.vol, 0), vwap = v ? q / v : 0;
+      const hi = Math.max(...m.map(k => k.h)), lo = Math.min(...m.map(k => k.l)), deg = (m[m.length-1].c / m[0].o - 1) * 100;
+      const alisCok = m.filter(k => alisYuzde(k) >= 50).length;
+      $("#outT").innerHTML = `<div class="card">
+        <div class="head"><div class="sym">${sym}</div><div class="when">${tfAd(tfT)} · ${trStr(m[0].t)} → ${trStr(m[m.length-1].t + st)}</div></div>
+        ${olcekCiz(al, sat)}
+        <div class="ozet3"><div><small>Fiyat</small><b class="${deg >= 0 ? "up" : "down"}">${nf(deg,2)}%</b></div>
+          <div><small>Bant</small><b>${nf((hi / lo - 1) * 100, 2)}%</b></div>
+          <div><small>Net delta</small><b class="${al - sat >= 0 ? "up" : "down"}">${al - sat >= 0 ? "+" : "−"}${kisa(Math.abs(al - sat))}</b></div></div>
+        ${tabloCiz([["Açılış → kapanış", `${fyz(m[0].o)} → ${fyz(m[m.length-1].c)}`],["Yüksek / Düşük", `${fyz(hi)} / ${fyz(lo)}`],
+          ["Ortalama fiyat (VWAP)", fyz(vwap)],["Toplam hacim", kisa(q) + " $"],["Agresif alış", kisa(al) + " $", "up"],["Agresif satış", kisa(sat) + " $", "down"],
+          ["Alış ağırlıklı mum", `${alisCok} / ${m.length}`],["İşlem sayısı", nf(m.reduce((s, k) => s + k.n, 0), 0)]])}
+        <div class="sub">Aralık · fiyat, delta ve kümülatif delta</div>${grafikCiz(m.slice(-400), null)}
+        ${serit(m, null)}</div>`;
+    }
+  }catch(e){
+    if(no === tekNo) hata("#outT", "Veri alınamadı.", (e && e.message) || "Bağlantıyı kontrol edin.");
+  }
 }
 
 /* =================== SEKME 4: DÖNÜŞ KURALI =================== */
@@ -1460,6 +1674,9 @@ async function taraMom(){
         : "Bu aralıkta kurala uyan iki mumluk seri yok. Eşiği düşürüp tekrar deneyin."}</div>`;
 }
 
+
+// ---- son açılan sekmeyi hatırla ----
+{ const s = hafiza.al("sekme", ""); const b = s && document.querySelector(`#tabs [data-tab="${s}"]`); if(b) b.click(); }
 </script>
 </body>
 </html>
