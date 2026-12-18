@@ -26,7 +26,7 @@ from logging.handlers import RotatingFileHandler
 
 import requests
 
-SURUM = "1.0"
+SURUM = "1.1"
 KLASOR = os.path.dirname(os.path.abspath(__file__))
 AYAR_DOSYA = os.path.join(KLASOR, "ayarlar.json")
 DURUM_DOSYA = os.path.join(KLASOR, "durum.json")
@@ -325,6 +325,73 @@ class Motor:
             self.d["son_tarama"] = an
         return len(semboller), hata
 
+    def yeniden_oynat(self, k, bas):
+        """Kapanmış mumlarda geçmiş V mumlarını kurallara göre bugüne kadar oynatır.
+        Döner: (sinyal, durum, sanal) — durum: iptal / bekliyor / acik / bitti; sanal: {seviye: giriş zamanı}."""
+        es, tp = float(self.a["esik_yuzde"]), int(self.a["tepe_sayisi"])
+        sure = int(float(self.a["sure_gun"]) * GUN); an = k[-1][0] + P15
+        sv = [x[0] for x in self.a["kademeler"]]; iptal_acik = self.a.get("iptal_kurali", True)
+        out = []
+        for i in range(29, len(k)):
+            if k[i][0] < bas: continue
+            s = v_mumu(k[i - 29:i + 1], es, tp)
+            if not s: continue
+            d, hedef = s["dip"], s["hedef"]; g = None; durum = None
+            for j in range(i + 1, len(k)):
+                t, o, h, l, c, q = k[j]
+                vur = iptal_acik and h >= s["iptal"]
+                if l <= d and not (vur and c < o): g = j; break
+                if vur: durum = "iptal"; break
+            if durum: out.append((s, "iptal", None)); continue
+            if g is None: out.append((s, "bekliyor", None)); continue
+            tg = k[g][0]
+            if an >= tg + sure: out.append((s, "bitti", None)); continue
+            if any(k[j][2] >= hedef for j in range(g, len(k)) if not (j == g and k[j][4] < k[j][1])):
+                out.append((s, "bitti", None)); continue
+            sanal = {sv[0]: tg}; j0 = g
+            for lv in sv[1:]:
+                px = d * (1 - lv / 100)
+                jj = next((j for j in range(j0, len(k)) if k[j][3] <= px), None)
+                if jj is None: break
+                sanal[lv] = k[jj][0]; j0 = jj
+            out.append((s, "acik", sanal))
+        return out
+
+    def gecmis_tara(self, saat=168, hiz=4.0):
+        """Son `saat` saatin sinyallerini oynatır. Girişi bekleyenlere dip emri konur; kurallara göre açık olması
+        gereken ve fiyatı dibin altında (zararda) olanlara hemen katılınır. Kârdaki açık işlemlere girilmez."""
+        an = self.saat(); limit = min(1000, int(saat * 4) + 40)
+        semboller = [s for s, f in self.filtre.items() if s not in self.a.get("haric", [])
+                     and an - f["listeleme"] >= float(self.a["en_az_gecmis_saat"]) * 3_600_000]
+        hk = threading.Lock(); son = [0.0]
+        def al(sym):
+            with hk:
+                b = son[0] + 1 / hiz - time.time()
+                if b > 0: time.sleep(b)
+                son[0] = time.time()
+            try: return sym, [x for x in self.b.mumlar(sym, limit) if x[0] + P15 <= an]
+            except Exception: return sym, None
+        with ThreadPoolExecutor(3) as ex: sonuc = list(ex.map(al, semboller))
+        say = dict(bekleyen=0, zararda=0, karda=0, iptal=0, biten=0)
+        with self.kilit:
+            self.fiyat_yenile()
+            mevcut = {(i["sym"], i["t"]) for i in self.d["islemler"].values()} | {(g["sym"], g["t"]) for g in self.d.get("gecmis", [])}
+            for sym, k in sonuc:
+                if not k or len(k) < 30 or not self.fiyat.get(sym): continue
+                m = self.fiyat[sym]
+                for s, durum, sanal in self.yeniden_oynat(k, an - saat * 3_600_000):
+                    if (sym, s["t"]) in mevcut: continue
+                    if durum == "iptal": say["iptal"] += 1; continue
+                    if durum == "bitti": say["biten"] += 1; continue
+                    if durum == "acik" and m > s["dip"]: say["karda"] += 1; continue
+                    if not self.d["yeni_sinyal"]: continue
+                    self.d["gorulen"][sym] = max(self.d["gorulen"].get(sym, 0), s["t"])
+                    say["zararda" if durum == "acik" else "bekleyen"] += 1
+                    s["gecmis"] = True
+                    self.yeni_islem(sym, s, sanal=sanal)
+                    mevcut.add((sym, s["t"]))
+        return say
+
     def iptal_kontrol(self, sym, mum):
         """Kapanan mumun tepesi iptal seviyesine çıktıysa giriş olmamış işlemleri iptal eder."""
         if not self.a.get("iptal_kurali", True): return
@@ -333,7 +400,7 @@ class Motor:
             k0 = isl["kd"][0]
             if k0["durum"] in ("hazir", "emirde") and mum[2] >= isl["iptal"]: self.islem_iptal(isl, "iptal seviyesi")
 
-    def yeni_islem(self, sym, s):
+    def yeni_islem(self, sym, s, sanal=None):
         f = self.filtre.get(sym)
         if not f: return
         tutar = self.sinyal_tutari()
@@ -344,13 +411,22 @@ class Motor:
             px = float(asagi(s["dip"] * (1 - sv / 100), f["tick"]))
             kds.append(dict(sv=sv, pay=pay, fiyat=px, hedef_deger=tutar * pay / 100, miktar=0.0, dolan=0.0,
                             durum="hazir" if i == 0 else "bekliyor"))
+        m = self.fiyat.get(sym, 0)
+        if sanal:                                               # kurallara göre girişi olmuş kademeler: zarardaysa hemen katılınır,
+            for kd in kds:                                      # süreleri asıl giriş anından sayılır
+                if kd["sv"] in sanal and m and m <= kd["fiyat"]: kd["sanal_giris_t"] = int(sanal[kd["sv"]])
         isl = dict(id=iid, sym=sym, t=s["t"], dip=s["dip"], hedef=float(s["hedef"]), iptal=s["iptal"],
                    hareket=s["hareket"], tutar=tutar, kd=kds, bitti=False, ana_kapandi=False, olusma=self.saat())
         self.d["islemler"][iid] = isl
-        self.bildir("sinyal", f"🟡 <b>SİNYAL · {sym}</b>\nV mumu {tarih_saat(s['t'])} · hareket %{nf(s['hareket'], 1)}\n"
+        baslik = ("🟠 <b>ZARARDA KATILIM · " if sanal else "🟠 <b>GEÇMİŞ SİNYAL · ") if s.get("gecmis") else "🟡 <b>SİNYAL · "
+        ek = ""
+        if sanal:
+            ek = "\nKurallara göre açık olması gereken kademeler: " + ", ".join(f"%{sv} ({tarih_saat(t)})" for sv, t in sanal.items()) + \
+                 f"\nŞu anki fiyat {fiyat_yaz(m)} (dipten %{nf((m / s['dip'] - 1) * 100, 1)})"
+        self.bildir("sinyal", baslik + f"{sym}</b>\nV mumu {tarih_saat(s['t'])} · hareket %{nf(s['hareket'], 1)}\n"
                     f"Dip {fiyat_yaz(s['dip'])} · hedef {fiyat_yaz(s['hedef'])} (+%{nf((s['hedef'] / s['dip'] - 1) * 100, 1)})\n"
                     f"Kademe: " + " · ".join(f"{k['pay']}% @ {fiyat_yaz(k['fiyat'])}" for k in kds) +
-                    f"\nTutar {nf(tutar)} $ · iptal {fiyat_yaz(s['iptal'])}")
+                    f"\nTutar {nf(tutar)} $ · iptal {fiyat_yaz(s['iptal'])}" + ek)
         self.kademe_yonet(isl)
 
     # ---- emir yardımcıları
@@ -420,6 +496,8 @@ class Motor:
             kd["dolan"] = dolan
 
     def kademe_acildi(self, isl, kd, miktar, px, t):
+        st = kd.pop("sanal_giris_t", None)
+        if st and t - isl.get("olusma", t) < 1_800_000: t = st     # zararda katılım: süre asıl girişten sayılır
         kd.update(durum="acik", dolan=miktar, giris_fiyat=px, giris_t=t, tp_n=0)
         kd.pop("tp_cid", None)
         self._hesap = None
@@ -705,6 +783,7 @@ class Uygulama:
                         "/ayarlar – tüm ayarlar\n/ayar &lt;ad&gt; &lt;değer&gt; – ayar değiştir (örn. /ayar tutar 50)\n"
                         "/baslat – yeni sinyallerle işlem açmaya başla\n/durdur – yeni işlem açma (açıklar devam eder)\n"
                         "/kapat EVET – tüm emirleri sil, tüm pozisyonları piyasadan kapat\n"
+                        "/gecmis – son 7 günün girişi bekleyen ve zarardaki sinyallerini ekle\n"
                         "/sessiz – sadece giriş ve kapanışları bildir\n/ac – tüm bildirimleri aç\n/guncelle – programı GitHub'dan güncelle")
         elif k == "/durum": self.gonder(self.durum_metni())
         elif k == "/pozisyonlar": self.gonder(self.pozisyon_metni())
@@ -712,7 +791,11 @@ class Uygulama:
         elif k == "/ayar": self.gonder(self.ayar_degistir(arg))
         elif k == "/baslat":
             with self.m.kilit: self.durum["yeni_sinyal"] = True
-            self.gonder("▶️ Yeni sinyallerde işlem açılacak.\n" + self.kisa_ayar())
+            self.gonder("▶️ Yeni sinyallerde işlem açılacak.\n" + self.kisa_ayar() + "\nSon 7 günün sinyalleri de kontrol ediliyor (1–2 dakika)…")
+            self.gecmis_baslat()
+        elif k == "/gecmis":
+            if not self.durum.get("yeni_sinyal"): self.gonder("Önce /baslat yaz; geçmiş sinyaller sadece işlem açıkken eklenir.")
+            else: self.gonder("Son 7 günün sinyalleri kontrol ediliyor (1–2 dakika)…"); self.gecmis_baslat()
         elif k == "/durdur":
             with self.m.kilit: self.durum["yeni_sinyal"] = False
             self.gonder("⏸ Yeni işlem açılmayacak. Açık işlemler ve emirler kurallara göre devam ediyor.")
@@ -838,6 +921,20 @@ class Uygulama:
             if len(aktif) > 40: satir.append(f"… ve {len(aktif) - 40} işlem daha")
             return "<b>Takipteki işlemler</b>\n" + "\n".join(satir)
 
+    def gecmis_baslat(self):
+        def is_():
+            if getattr(self, "_gecmis_calisiyor", False): return
+            self._gecmis_calisiyor = True
+            try:
+                say = self.m.gecmis_tara(); self.kaydet()
+                self.gonder(f"🔎 <b>Son 7 gün kontrol edildi</b>\nGirişi bekleyen {say['bekleyen']} sinyale emir kondu · "
+                            f"zararda olan {say['zararda']} işleme katılındı\nAtlanan: {say['karda']} kârda açık · "
+                            f"{say['iptal']} iptal · {say['biten']} bitmiş")
+            except Exception as e:
+                log.exception("geçmiş tarama"); self.gonder(f"⚠️ Geçmiş tarama yapılamadı: {e}")
+            finally: self._gecmis_calisiyor = False
+        threading.Thread(target=is_, daemon=True).start()
+
     def guncelle(self):
         try:
             r = requests.get(KAYNAK, timeout=30); r.raise_for_status()
@@ -898,6 +995,7 @@ class Uygulama:
                 time.sleep(120)
         threading.Thread(target=self.telegram_dinle, daemon=True).start()
         threading.Thread(target=self.tarama_dongusu, daemon=True).start()
+        if self.durum.get("yeni_sinyal"): self.gecmis_baslat()            # kapalıyken kaçan sinyaller
         self.gonder(f"🤖 <b>İşlem programı açıldı</b> (sürüm {SURUM})\nCüzdan {nf(h['cuzdan'])} $ · {len(self.m.filtre)} coin taranıyor\n"
                     f"{'▶️ Yeni sinyallerde işlem açılıyor.' if self.durum.get('yeni_sinyal') else '⏸ Yeni işlem kapalı. Başlatmak için /baslat yaz.'}\n"
                     + self.kisa_ayar() + (f"\n⚠️ Takipte olmayan {yabanci} açık emir var." if yabanci else ""))
