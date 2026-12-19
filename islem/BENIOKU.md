@@ -1,4 +1,4 @@
-# V mumu işlem programı (sürüm 2.1 · 1 dakika)
+# V mumu işlem programı (sürüm 2.2 · 1 dakika)
 
 Binance USDT-M vadelilerde **1 dakikalık V mumu** kuralıyla **gerçek emir** açan program. Telegram'dan yönetilir. Piyasa verisi Binance websocket'inden anlık gelir; ek paket gerekmez.
 
@@ -8,6 +8,7 @@ Binance USDT-M vadelilerde **1 dakikalık V mumu** kuralıyla **gerçek emir** a
 | 🟡 Sinyal | Her 1 dk mum kapanınca tüm kripto coinlerde V mumu aranır: mum içi hareket ≥ %2, kapanış önceki 2 mumun tepesinin üstünde, dip son 10 mumun en düşüğü. |
 | Filtre | V mumu hacmi 1 milyon $'ın altında · coin son 24 saatte %18'den az yükselmiş · Binance'te spot ya da vadeli kaldırma (delist) duyurusu yok. |
 | 🔪 Bıçak | Aynı coinde son 3 saatte dibi yeni dipten %3'ten fazla yüksek bir V mumu olduysa girilmez: coin basamak basamak düşüyor demektir (hack, balina satışı, kilit açılımı). |
+| 💸 Fonlama | Coinin son ödenmiş fonlama oranı −%0,20 ya da daha düşükse girilmez: açığa satış kalabalık, düşüş genelde sürüyor. |
 | 🟢 Giriş | Dibe tek limit alış konur (işlem başı tutar). Dolunca V kapanışına hedef satış (sadece azaltma) konur. |
 | ✕ İptal | Giriş olmadan fiyat V tepesi + mum boyuna çıkarsa ya da dibe %0,2 yaklaşıp değmeden hedefe çıkarsa alış emri silinir. |
 | ✅ Hedef | V mumunun kapanışında kâr alır. |
@@ -31,6 +32,7 @@ Program Binance'teki pozisyonlarla dakikada bir karşılaştırma yapar; elle ka
   - `/ayar maks 10` aynı anda en fazla açık işlem
   - `/ayar stop 60` stop seviyesi (girişin yüzde kaç altı) · `/ayar stop kapali`
   - `/ayar bicak acik` ya da `/ayar bicak kapali`
+  - `/ayar fonlama acik` ya da `/ayar fonlama kapali`
 - `/baslat` yeni sinyallerde işlem açmaya başla (ilk açılışta kapalıdır)
 - `/durdur` yeni işlem açma, bekleyen alış emirlerini sil; açık işlemler kurala göre devam eder
 - `/kapat EVET` tüm emirleri sil, tüm program pozisyonlarını piyasa fiyatından kapat
@@ -40,7 +42,10 @@ Program Binance'teki pozisyonlarla dakikada bir karşılaştırma yapar; elle ka
 ## Güvenlik ve risk
 - Binance API anahtarında **para çekme izni kapalı** olmalı (program açıksa kabul etmez), sadece **vadeli işlem izni** açık ve anahtar **sunucunun IP adresine kilitli** olmalı.
 - Anahtarlar sadece sunucudaki `ayarlar.json` dosyasında durur (sadece program kullanıcısı okuyabilir). Kimseyle paylaşmayın.
-- Backtest (2020 – Aralık 2026, işlem başı 100 $, en fazla 10 işlem, bıçak filtresi ve %60 stop ile): tek işlemde en büyük zarar ~60 $, açık pozisyonların anlık en büyük toplam zararı ~310 $, gerçekleşen en derin geri çekilme ~320 $. Bekleyen alış emirleri de teminat ayırır (en fazla 40 emir). İşlem başı 100 $ için kasada en az 1.000 $ önerilir; tutarı artırırsanız aynı oranda artırın.
+- Backtest (2020 – Aralık 2026, işlem başı 100 $, en fazla 10 işlem, bıçak + fonlama filtresi ve %60 stop ile): tek işlemde en büyük zarar ~60 $, açık pozisyonların anlık en büyük toplam zararı ~310 $, gerçekleşen en derin geri çekilme ~250 $. Bekleyen alış emirleri de teminat ayırır (en fazla 40 emir). İşlem başı 100 $ için kasada en az 1.000 $ önerilir; tutarı artırırsanız aynı oranda artırın.
+
+## Sürüm 2.1'den geçiş
+Telegram'da `/guncelle` yeterli. Fonlama filtresi varsayılan olarak açık gelir.
 
 ## Sürüm 2.0'dan geçiş
 Telegram'da `/guncelle` yeterli. Bıçak filtresi ve %60 stop varsayılan olarak açık gelir; açık işlemlere stop, programın ilk döngüsünde eklenir.

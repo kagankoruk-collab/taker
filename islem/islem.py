@@ -14,6 +14,7 @@ Kural (backtest ile aynı, 2020 – Aralık 2026):
             fiyat dibe %0,2 yaklaşıp değmeden V kapanışına (hedefe) çıkarsa
   Bıçak   : aynı coinde son 3 saatte dibi yeni dipten %3'ten fazla yüksek bir V mumu olduysa girilmez
             (coin basamak basamak düşüyor)
+  Fonlama : coinin son ödenmiş fonlama oranı −%0,20 ya da altındaysa girilmez (açığa satış kalabalık)
   Çıkış   : hedef = V kapanışı (limit, sadece azaltma) · girişten 24 saat sonra piyasa fiyatından ·
             girişin %60 altında stop (Binance koşullu emir servisi, sadece azaltma)
   Sınır   : aynı anda en fazla 10 açık işlem. 10 dolunca dolmamış alış emirleri silinir, yer açılınca geri konur;
@@ -33,7 +34,7 @@ from logging.handlers import RotatingFileHandler
 
 import requests
 
-SURUM = "2.1"
+SURUM = "2.2"
 KLASOR = os.path.dirname(os.path.abspath(__file__))
 AYAR_DOSYA = os.path.join(KLASOR, "ayarlar.json")
 DURUM_DOSYA = os.path.join(KLASOR, "durum_v2.json")
@@ -53,6 +54,7 @@ YUKSELIS_SINIRI = 18.0  # son 24 saatte yükseliş %
 YAKIN = 0.2             # dibe %0,2 yaklaşıp hedefe çıkarsa iptal
 BICAK_SAAT = 3          # bıçak filtresi: aynı coinde son 3 saatteki V mumları
 BICAK_ESIK = 3.0        # ... dibi yeni dipten %3'ten fazla yüksekse girilmez
+FONLAMA_SINIRI = -0.20  # son ödenmiş fonlama oranı bu değer ya da altındaysa (%) girilmez
 SURE = 24 * SAAT        # girişten sonra en uzun süre
 EN_AZ_MUM = 200         # coin en az 200 dakikalık olmalı
 TAMPON = 40             # coin başına bellekte tutulan kapanmış mum
@@ -74,6 +76,7 @@ VARSAYILAN = {
     "haric": [],
     "stop_yuzde": 60,                # girişin %60 altında stop (0 = kapalı)
     "bicak": True,                   # bıçak filtresi açık
+    "fonlama": True,                 # fonlama filtresi açık
     "surum": 2,
 }
 AYAR_ACIKLAMA = {
@@ -84,6 +87,7 @@ AYAR_ACIKLAMA = {
     "maks": "aynı anda en fazla açık işlem (1–50)",
     "stop": "girişin yüzde kaç altında stop (örn. 60), ya da 'kapali'",
     "bicak": "bıçak filtresi: 'acik' ya da 'kapali'",
+    "fonlama": "fonlama filtresi: 'acik' ya da 'kapali'",
 }
 
 # ------------------------------------------------------------------ yardımcılar
@@ -194,6 +198,14 @@ class Borsa:
     def acilis_24s(self):
         """Her coinin 24 saat önceki fiyatı (kayan 24 saatlik özet)."""
         return {x["symbol"]: float(x["openPrice"]) for x in self.istek("GET", "/fapi/v1/ticker/24hr") if float(x.get("openPrice") or 0) > 0}
+
+    def son_fonlama(self, sym):
+        """Son ödenmiş fonlama oranı (%)."""
+        d = self.istek("GET", "/fapi/v1/fundingRate", {"symbol": sym, "limit": 1})
+        return float(d[-1]["fundingRate"]) * 100 if d else None
+
+    def anlik_fonlamalar(self):
+        return {x["symbol"]: float(x.get("lastFundingRate") or 0) * 100 for x in self.istek("GET", "/fapi/v1/premiumIndex")}
 
     def fiyatlar(self):
         return {x["symbol"]: float(x["markPrice"]) for x in self.istek("GET", "/fapi/v1/premiumIndex") if float(x.get("markPrice") or 0) > 0}
@@ -544,6 +556,18 @@ class Motor:
             try: self.acilis = self.b.acilis_24s(); self.acilis_t = self.saat()
             except Exception as e: log.warning("24 saatlik fiyatlar alınamadı: %s", e)
 
+    def fonlama(self, sym):
+        """Son ödenmiş fonlama oranı (%), 10 dk önbellekli. Alınamazsa anlık orana, o da yoksa None'a düşer."""
+        on = getattr(self, "_fon", None)
+        if on is None: on = self._fon = {}
+        v = on.get(sym)
+        if v and self.saat() - v[1] < 600_000: return v[0]
+        try:
+            f = self.b.son_fonlama(sym); on[sym] = (f, self.saat()); return f
+        except (BinanceHata, BaglantiHata) as e:
+            log.warning("%s fonlama alınamadı: %s", sym, e)
+            return getattr(self, "anlik_fon", {}).get(sym)
+
     def yukselis_24s(self, sym, t, c):
         """V kapanışının 24 saat önceki fiyata göre yükselişi (%)."""
         o = self.acilis.get(sym) if self.saat() - self.acilis_t < 120_000 else None
@@ -583,9 +607,13 @@ class Motor:
                 s["yuk24"] = self.yukselis_24s(sym, s["t"], s["hedef"])
                 if s["yuk24"] is None: neden = "24 saatlik fiyat yok"
                 elif s["yuk24"] >= YUKSELIS_SINIRI: neden = "24 saatte yükseliş"
+                elif self.a.get("fonlama", True):
+                    s["fon"] = self.fonlama(sym)
+                    if s["fon"] is not None and s["fon"] <= FONLAMA_SINIRI: neden = "fonlama"
             if neden:
                 self.gun_ozet("filtre")
                 if neden == "bıçak": self.gun_ozet("bicak"); self.bildir("atla", f"{sym} (bıçak: son 3 saatte daha yüksek dipli V mumu)")
+                if neden == "fonlama": self.gun_ozet("fonlama"); self.bildir("atla", f"{sym} (fonlama %{nf(s['fon'], 3)})")
                 log.info("%s V mumu %s filtrelendi (%s)", sym, tarih_saat(s["t"]), neden); return
             self.yeni_kurulum(sym, s)
 
@@ -1140,12 +1168,13 @@ class Uygulama:
         st = float(a.get("stop_yuzde") or 0)
         return (f"İşlem başı {tutar} pozisyon · {a['kaldirac']}x {'cross' if a['marj_tipi'] == 'CROSSED' else 'izole'} · "
                 f"en fazla {a['en_fazla_islem']} işlem · " + (f"stop %{nf(st, 0)}" if st > 0 else "stop kapalı") +
-                f" · bıçak filtresi {'açık' if a.get('bicak', True) else 'kapalı'}")
+                f" · bıçak filtresi {'açık' if a.get('bicak', True) else 'kapalı'} · fonlama filtresi {'açık' if a.get('fonlama', True) else 'kapalı'}")
 
     def ayar_metni(self):
         return (f"<b>Ayarlar</b> (sürüm {SURUM})\n" + self.kisa_ayar() + "\n"
                 f"Kural: 1 dk V mumu ≥%{nf(ESIK, 0)} · hacim &lt; {nf(HACIM_SINIRI / 1e6, 0)} M$ · 24 sa yükseliş &lt; %{nf(YUKSELIS_SINIRI, 0)} · "
                 f"kaldırma haberi filtresi · bıçak filtresi (son {BICAK_SAAT} saatte %{nf(BICAK_ESIK, 0)}+ yüksek dipli V mumu varsa girme) · "
+                f"fonlama filtresi (son fonlama ≤ %{nf(FONLAMA_SINIRI, 2)} ise girme) · "
                 f"dibe %{nf(YAKIN, 1)} yaklaşıp dönerse iptal · çıkış hedef, stop ya da 24 saat\n"
                 f"Yeni işlem: {'AÇIK' if self.durum.get('yeni_sinyal') else 'DURDURULDU'}\n\n"
                 "<b>Değiştirmek için</b> /ayar &lt;ad&gt; &lt;değer&gt;\n" +
@@ -1186,6 +1215,10 @@ class Uygulama:
                     if deger.lower() in ("acik", "açık", "ac", "aç", "1"): a["bicak"] = True
                     elif deger.lower() in ("kapali", "kapalı", "0"): a["bicak"] = False
                     else: return "bicak: acik ya da kapali"
+                elif ad == "fonlama":
+                    if deger.lower() in ("acik", "açık", "ac", "aç", "1"): a["fonlama"] = True
+                    elif deger.lower() in ("kapali", "kapalı", "0"): a["fonlama"] = False
+                    else: return "fonlama: acik ya da kapali"
                 elif ad == "maks":
                     v = int(float(deger))
                     if not 1 <= v <= 50: return "En fazla işlem 1 ile 50 arasında olmalı."
@@ -1211,7 +1244,7 @@ class Uygulama:
                 f"Cüzdan {nf(h['cuzdan'])} $ · açık K/Z {isaret(h['pnl'])} $ · kullanılabilir {nf(h['kullanilabilir'])} $\n"
                 f"Açık işlem {len(acik)}/{self.m.maks()} · alış emrinde {len(emirde)} · sırada {len(bekliyor)} · pozisyon {nf(h['nominal'], 0)} $\n"
                 f"Bugün: {o.get('sinyal', 0)} V mumu · {o.get('kurulum', 0)} kurulum · {o.get('giris', 0)} giriş · {o.get('hedef', 0)} hedef · "
-                f"{o.get('kapanan', 0)} kapanış · {o.get('stop', 0)} stop · {o.get('bicak', 0)} bıçak · {isaret(o.get('kz', 0))} $\n"
+                f"{o.get('kapanan', 0)} kapanış · {o.get('stop', 0)} stop · {o.get('bicak', 0)} bıçak · {o.get('fonlama', 0)} fonlama · {isaret(o.get('kz', 0))} $\n"
                 f"Piyasa bağlantısı {ws}/{len(self.p.istemciler)} · {len(self.p.hazir)} coin · son mum "
                 f"{datetime.fromtimestamp(son, TR).strftime('%H:%M:%S') if son else '—'}\n" + self.kisa_ayar())
 
@@ -1263,6 +1296,10 @@ class Uygulama:
         while True:
             try:
                 self.m.acilis_yenile()
+                if time.time() - getattr(self, "_fon_t", 0) > 300:
+                    self._fon_t = time.time()
+                    try: self.m.anlik_fon = self.b.anlik_fonlamalar()
+                    except Exception as e: log.warning("anlık fonlama alınamadı: %s", e)
                 if time.time() - son_sem > 3600:
                     son_sem = time.time()
                     with self.m.kilit: f = self.m.semboller_yenile()
