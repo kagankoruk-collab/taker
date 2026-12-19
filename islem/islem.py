@@ -12,7 +12,10 @@ Kural (backtest ile aynı, 2020 – Aralık 2026):
   Giriş   : dibe tek limit alış (sinyal başına tutar), süre sınırı yok
   İptal   : giriş olmadan fiyat V tepesi + mum boyuna çıkarsa ·
             fiyat dibe %0,2 yaklaşıp değmeden V kapanışına (hedefe) çıkarsa
-  Çıkış   : hedef = V kapanışı (limit, sadece azaltma) · girişten 24 saat sonra piyasa fiyatından
+  Bıçak   : aynı coinde son 3 saatte dibi yeni dipten %3'ten fazla yüksek bir V mumu olduysa girilmez
+            (coin basamak basamak düşüyor)
+  Çıkış   : hedef = V kapanışı (limit, sadece azaltma) · girişten 24 saat sonra piyasa fiyatından ·
+            girişin %60 altında stop (Binance koşullu emir servisi, sadece azaltma)
   Sınır   : aynı anda en fazla 10 açık işlem. 10 dolunca dolmamış alış emirleri silinir, yer açılınca geri konur;
             10 doluyken dibe değen kurulum atlanır (backtest ile aynı). Aynı anda birkaç emir dolup 10 aşılırsa
             en son açılan fazla işlem hemen piyasa fiyatından kapatılır.
@@ -30,7 +33,7 @@ from logging.handlers import RotatingFileHandler
 
 import requests
 
-SURUM = "2.0"
+SURUM = "2.1"
 KLASOR = os.path.dirname(os.path.abspath(__file__))
 AYAR_DOSYA = os.path.join(KLASOR, "ayarlar.json")
 DURUM_DOSYA = os.path.join(KLASOR, "durum_v2.json")
@@ -48,6 +51,8 @@ DIP_MUM = 10            # dip, son 10 mumun (V dahil) en düşüğü
 HACIM_SINIRI = 1_000_000.0
 YUKSELIS_SINIRI = 18.0  # son 24 saatte yükseliş %
 YAKIN = 0.2             # dibe %0,2 yaklaşıp hedefe çıkarsa iptal
+BICAK_SAAT = 3          # bıçak filtresi: aynı coinde son 3 saatteki V mumları
+BICAK_ESIK = 3.0        # ... dibi yeni dipten %3'ten fazla yüksekse girilmez
 SURE = 24 * SAAT        # girişten sonra en uzun süre
 EN_AZ_MUM = 200         # coin en az 200 dakikalık olmalı
 TAMPON = 40             # coin başına bellekte tutulan kapanmış mum
@@ -67,6 +72,8 @@ VARSAYILAN = {
     "marj_tipi": "CROSSED",          # CROSSED ya da ISOLATED
     "en_fazla_islem": 10,
     "haric": [],
+    "stop_yuzde": 60,                # girişin %60 altında stop (0 = kapalı)
+    "bicak": True,                   # bıçak filtresi açık
     "surum": 2,
 }
 AYAR_ACIKLAMA = {
@@ -75,6 +82,8 @@ AYAR_ACIKLAMA = {
     "kaldirac": "1–50",
     "marj": "cross ya da izole",
     "maks": "aynı anda en fazla açık işlem (1–50)",
+    "stop": "girişin yüzde kaç altında stop (örn. 60), ya da 'kapali'",
+    "bicak": "bıçak filtresi: 'acik' ya da 'kapali'",
 }
 
 # ------------------------------------------------------------------ yardımcılar
@@ -222,6 +231,23 @@ class Borsa:
 
     def acik_emirler(self):
         return {o["clientOrderId"]: o for o in self.istek("GET", "/fapi/v1/openOrders", imzali=True) if o["clientOrderId"].startswith("v2")}
+
+    # ---- koşullu emirler (Aralık 2025'ten beri Binance Algo servisi: /fapi/v1/algoOrder)
+    def stop_emir(self, sym, miktar, tetik, cid):
+        return self.istek("POST", "/fapi/v1/algoOrder", {"algoType": "CONDITIONAL", "symbol": sym, "side": "SELL", "type": "STOP_MARKET",
+                          "quantity": miktar, "triggerPrice": tetik, "reduceOnly": "true", "workingType": "CONTRACT_PRICE",
+                          "clientAlgoId": cid, "newOrderRespType": "RESULT"}, imzali=True, tekrar=False)
+
+    def stop_sorgu(self, cid):
+        return self.istek("GET", "/fapi/v1/algoOrder", {"clientAlgoId": cid}, imzali=True)
+
+    def stop_iptal(self, cid):
+        """Stop emrini siler. Silinemiyorsa (tetiklenmiş ya da yok) güncel durumunu döner."""
+        try:
+            self.istek("DELETE", "/fapi/v1/algoOrder", {"clientAlgoId": cid}, imzali=True)
+            return {"algoStatus": "CANCELED"}
+        except BinanceHata:
+            return self.stop_sorgu(cid)
 
     def ayarla(self, sym, kaldirac, marj):
         try: self.istek("POST", "/fapi/v1/marginType", {"symbol": sym, "marginType": marj}, imzali=True)
@@ -441,7 +467,7 @@ class Duyurular:
         return " ".join(out)
 
 # ------------------------------------------------------------------ strateji motoru
-SONUC = {"hedef": "✅ HEDEF", "sure": "⏱ 24 SAAT DOLDU", "elle": "✋ ELLE KAPANDI", "kapat": "⛔ KAPATILDI",
+SONUC = {"hedef": "✅ HEDEF", "sure": "⏱ 24 SAAT DOLDU", "elle": "✋ ELLE KAPANDI", "kapat": "⛔ KAPATILDI", "stop": "🛑 STOP",
          "fazla": "↩️ SINIR AŞILDI, KAPATILDI"}
 
 def v_mumu(k):
@@ -470,7 +496,7 @@ class Motor:
         self.filtre = {}; self.acilis = {}; self.acilis_t = 0
         self._hesap = None; self._hesap_t = 0
         for k, v in (("kurulumlar", {}), ("sayac", 0), ("ayarli", {}), ("gorulen", {}), ("yeni_sinyal", False),
-                     ("ozet", {}), ("delist", {}), ("delist_kod", []), ("gecmis", []), ("atlanan", 0)):
+                     ("ozet", {}), ("delist", {}), ("delist_kod", []), ("gecmis", []), ("atlanan", 0), ("vgecmis", {}), ("artik_stop", [])):
             self.d.setdefault(k, v)
         self.d.setdefault("etiket", "".join(random.choice(string.ascii_lowercase + string.digits) for _ in range(3)))
 
@@ -543,17 +569,24 @@ class Motor:
             s = v_mumu(k)
             if not s or self.d["gorulen"].get(sym, 0) >= s["t"]: return
             self.d["gorulen"][sym] = s["t"]
+            gec = self.d["vgecmis"].setdefault(sym, [])                    # bıçak: bu coinin son 3 saatteki V dipleri
+            gec[:] = [x for x in gec if x[0] >= s["t"] - BICAK_SAAT * SAAT]
+            bicak = any(x[1] > s["dip"] * (1 + BICAK_ESIK / 100) for x in gec)
+            gec.append([s["t"], s["dip"]])
             self.gun_ozet("sinyal")
             if not self.d["yeni_sinyal"]: return
             neden = None
             if s["hacim"] >= HACIM_SINIRI: neden = "hacim"
             elif sym in self.d["delist"]: neden = "kaldırma haberi"
+            elif bicak and self.a.get("bicak", True): neden = "bıçak"
             else:
                 s["yuk24"] = self.yukselis_24s(sym, s["t"], s["hedef"])
                 if s["yuk24"] is None: neden = "24 saatlik fiyat yok"
                 elif s["yuk24"] >= YUKSELIS_SINIRI: neden = "24 saatte yükseliş"
             if neden:
-                self.gun_ozet("filtre"); log.info("%s V mumu %s filtrelendi (%s)", sym, tarih_saat(s["t"]), neden); return
+                self.gun_ozet("filtre")
+                if neden == "bıçak": self.gun_ozet("bicak"); self.bildir("atla", f"{sym} (bıçak: son 3 saatte daha yüksek dipli V mumu)")
+                log.info("%s V mumu %s filtrelendi (%s)", sym, tarih_saat(s["t"]), neden); return
             self.yeni_kurulum(sym, s)
 
     def mum_kurallari(self, kur, m):
@@ -624,6 +657,8 @@ class Motor:
         """Dibe limit alış koyar. Başarılıysa True."""
         sym = kur["sym"]; f = self.filtre.get(sym); m = self.fiyat(sym)
         if not f or not m: return False
+        if m <= kur["dip"]:                                          # sırada beklerken fiyat dibi kırmış: backtest gibi atla
+            self.kurulum_bitir(kur, "atlandi", "dibe değdi, emir yoktu (10 işlem dolu ya da teminat yetersiz)"); return False
         if kur["dip"] < m * f["alt"] * 1.003: return False          # fiyat bandı dışında: fiyat yaklaşınca konur
         px = asagi(kur["dip"], f["tick"])
         q = self.miktar_hesapla(f, self.tutar(), float(px))
@@ -677,8 +712,63 @@ class Motor:
         self._hesap = None
         self.gun_ozet("giris")
         self.bildir("giris", f"🟢 <b>GİRİŞ · {kur['sym']}</b>\n{nf(miktar * px)} $ @ {fiyat_yaz(px)} → hedef {fiyat_yaz(kur['hedef'])} "
-                    f"(+%{nf((kur['hedef'] / px - 1) * 100, 1)})\nSüre sonu {tarih_saat(t + SURE)} · açık {len(self.aktif('acik'))}/{self.maks()}")
+                    f"(+%{nf((kur['hedef'] / px - 1) * 100, 1)})\nSüre sonu {tarih_saat(t + SURE)} · açık {len(self.aktif('acik'))}/{self.maks()}"
+                    + (f" · stop {fiyat_yaz(kur['dip'] * (1 - float(self.a.get('stop_yuzde') or 0) / 100))}" if float(self.a.get("stop_yuzde") or 0) > 0 else ""))
         self.hedef_koy(kur)
+        self.stop_koy(kur)
+
+    def stop_koy(self, kur):
+        """Girişin %stop_yuzde altına sadece azaltma yönünde stop-piyasa emri (Binance koşullu emir servisi)."""
+        y = float(self.a.get("stop_yuzde") or 0)
+        if y <= 0 or kur["durum"] != "acik" or kur.get("stop_cid") or kur.get("c_cid"): return
+        sym = kur["sym"]; f = self.filtre.get(sym)
+        if not f: return
+        q = asagi(kur["dolan"], f["step"]); tetik = asagi(kur["dip"] * (1 - y / 100), f["tick"])
+        if float(q) <= 0 or float(tetik) <= 0: return
+        m = self.fiyat(sym)
+        if m and m <= float(tetik): return self.piyasa_kapat(kur, "stop")       # fiyat zaten stop seviyesinin altında
+        kur["st_n"] = kur.get("st_n", 0) + 1
+        cid = self.cid(kur, "s", kur["st_n"])
+        try:
+            self.b.stop_emir(sym, dstr(q), dstr(tetik), cid)
+        except BaglantiHata:
+            try: self.b.stop_sorgu(cid)
+            except Exception: kur["stop_hata_t"] = self.saat(); return
+        except BinanceHata as e:
+            kur["stop_hata_t"] = self.saat(); log.warning("%s stop emri: %s", sym, e)
+            if self.saat() - self.d.get("stop_bildirim", 0) > 3_600_000:
+                self.d["stop_bildirim"] = self.saat()
+                self.bildir("uyari", f"⚠️ <b>{sym}</b> stop emri konamadı ({e.mesaj}). Dakikada bir tekrar denenecek.")
+            return
+        kur["stop_cid"] = cid; kur["stop_fiyat"] = float(tetik); kur.pop("stop_hata_t", None)
+
+    def stop_kontrol(self, kur):
+        """Stop çalıştıysa hedef emrini siler ve işlemi kapatır; dışarıdan silindiyse yeniden konur."""
+        o = self.b.stop_sorgu(kur["stop_cid"]); st = (o.get("algoStatus") or "").upper(); q = float(o.get("actualQty") or 0)
+        if q > 0 or st == "FINISHED":
+            if kur.get("tp_cid"):
+                try: self.hedef_durumu(kur, self.b.iptal(kur["sym"], kur["tp_cid"]))
+                except (BinanceHata, BaglantiHata) as e: log.warning("%s hedef emri silinemedi: %s", kur["sym"], e)
+                if kur["durum"] != "acik": return
+            kur.pop("stop_cid", None)
+            self.kapandi(kur, "stop", float(o.get("actualPrice") or 0) or kur.get("stop_fiyat", 0),
+                         int(o.get("triggerTime") or o.get("updateTime") or self.saat()), taker=True)
+        elif st in ("CANCELED", "EXPIRED", "REJECTED"):
+            kur.pop("stop_cid", None); kur["stop_hata_t"] = self.saat() - 50_000      # kısa süre sonra yeniden konur
+
+    def stop_sil(self, kur):
+        """Piyasa kapanışından önce stopu siler. True: devam edilebilir · False: sonra tekrar denenmeli."""
+        cid = kur.get("stop_cid")
+        if not cid: return True
+        try: o = self.b.stop_iptal(cid)
+        except (BinanceHata, BaglantiHata) as e:
+            log.warning("%s stop silinemedi: %s", kur["sym"], e); return False
+        st = (o.get("algoStatus") or "").upper(); q = float(o.get("actualQty") or 0)
+        if q > 0 or st in ("FINISHED", "TRIGGERED"):
+            if q > 0 or st == "FINISHED": self.stop_kontrol(kur)
+            return False
+        kur.pop("stop_cid", None)
+        return True
 
     def hedef_koy(self, kur):
         sym = kur["sym"]; f = self.filtre.get(sym); m = self.fiyat(sym)
@@ -714,6 +804,8 @@ class Motor:
 
     def piyasa_kapat(self, kur, sonuc):
         sym = kur["sym"]; f = self.filtre.get(sym) or {}
+        if not self.stop_sil(kur): return
+        if kur["durum"] != "acik": return
         if kur.get("tp_cid"):
             try: o = self.b.iptal(sym, kur["tp_cid"])
             except (BinanceHata, BaglantiHata) as e: log.warning("hedef emri silinemedi: %s", e); return
@@ -749,9 +841,14 @@ class Motor:
         kz = brut - ucret
         kur.update(durum="kapandi", sonuc=sonuc, cikis_fiyat=px, cikis_t=t or self.saat(), kz=kz, dolan=toplam_q, bitis=self.saat())
         kur.pop("tp_cid", None); kur.pop("c_cid", None)
+        if kur.get("stop_cid"):                                   # hedef ya da elle kapanış: stop artık gereksiz
+            cid = kur.pop("stop_cid")
+            try: self.b.stop_iptal(cid)
+            except (BinanceHata, BaglantiHata): self.d["artik_stop"].append(cid)
         self._hesap = None
         self.gun_ozet("kapanan"); self.gun_ozet("kz", kz)
         if sonuc == "hedef": self.gun_ozet("hedef")
+        if sonuc == "stop": self.gun_ozet("stop")
         if bildir:
             sure = (kur["cikis_t"] - kur.get("giris_t", kur["cikis_t"])) / SAAT
             self.bildir("kapanis", f"{SONUC.get(sonuc, sonuc)} · <b>{kur['sym']}</b>\n{fiyat_yaz(giris)} → {fiyat_yaz(px)} · "
@@ -806,6 +903,9 @@ class Motor:
                     self._esle_t = self.saat()
                     try: self.pozisyon_esle()
                     except (BinanceHata, BaglantiHata) as e: log.warning("pozisyon eşleme: %s", e)
+            for cid in list(self.d["artik_stop"]):
+                try: self.b.stop_iptal(cid); self.d["artik_stop"].remove(cid)
+                except (BinanceHata, BaglantiHata): break
             try: self.yerlestir()
             except (BinanceHata, BaglantiHata) as e: log.warning("yerleştirme: %s", e)
             self.temizle()
@@ -817,8 +917,13 @@ class Motor:
                 m = self.fiyat(kur["sym"]) or 0
                 if m > kur["dip"] * 1.01: self.emir_sil(kur, "kısmi dolum")      # kalan iptal, dolan kısım işlem olur
         elif kur["durum"] == "acik":
+            if kur.get("stop_cid") and self.saat() - kur.get("stop_kontrol_t", 0) >= 15_000:
+                kur["stop_kontrol_t"] = self.saat(); self.stop_kontrol(kur)
+                if kur["durum"] != "acik": return
             if self.saat() >= kur["giris_t"] + SURE: self.piyasa_kapat(kur, "sure")
-            elif not kur.get("tp_cid") and not kur.get("c_cid"): self.hedef_koy(kur)
+            else:
+                if not kur.get("tp_cid") and not kur.get("c_cid"): self.hedef_koy(kur)
+                if kur["durum"] == "acik" and not kur.get("stop_cid") and self.saat() - kur.get("stop_hata_t", 0) >= 60_000: self.stop_koy(kur)
 
     def emir_esle(self, kur, acik):
         sym = kur["sym"]
@@ -861,6 +966,7 @@ class Motor:
 
     def temizle(self):
         an = self.saat()
+        for sym in [s for s, g in self.d["vgecmis"].items() if not g or g[-1][0] < an - BICAK_SAAT * SAAT - P1]: del self.d["vgecmis"][sym]
         for kid in [k for k, v in self.d["kurulumlar"].items() if v["durum"] in ("kapandi", "iptal", "atlandi") and an - v.get("bitis", an) > 2 * GUN]:
             v = self.d["kurulumlar"].pop(kid)
             if v["durum"] == "kapandi":
@@ -875,6 +981,10 @@ class Motor:
             for kur in self.aktif("emirde", "acik"):
                 try: self.emir_esle(kur, acik)
                 except (BinanceHata, BaglantiHata) as e: log.warning("eşleme %s: %s", kur["sym"], e)
+            for kur in self.aktif("acik"):
+                if kur.get("stop_cid"):
+                    try: self.stop_kontrol(kur)
+                    except (BinanceHata, BaglantiHata) as e: log.warning("stop eşleme %s: %s", kur["sym"], e)
             for kur in self.aktif("bekliyor", "emirde"):
                 try:
                     an = self.saat()
@@ -1027,13 +1137,16 @@ class Uygulama:
     def kisa_ayar(self):
         a = self.a
         tutar = f"bakiye ÷ {nf(float(a['bakiye_bolen']), 0)}" if a.get("tutar_oto") else f"{nf(float(a['islem_tutari']))} $"
+        st = float(a.get("stop_yuzde") or 0)
         return (f"İşlem başı {tutar} pozisyon · {a['kaldirac']}x {'cross' if a['marj_tipi'] == 'CROSSED' else 'izole'} · "
-                f"en fazla {a['en_fazla_islem']} işlem")
+                f"en fazla {a['en_fazla_islem']} işlem · " + (f"stop %{nf(st, 0)}" if st > 0 else "stop kapalı") +
+                f" · bıçak filtresi {'açık' if a.get('bicak', True) else 'kapalı'}")
 
     def ayar_metni(self):
         return (f"<b>Ayarlar</b> (sürüm {SURUM})\n" + self.kisa_ayar() + "\n"
                 f"Kural: 1 dk V mumu ≥%{nf(ESIK, 0)} · hacim &lt; {nf(HACIM_SINIRI / 1e6, 0)} M$ · 24 sa yükseliş &lt; %{nf(YUKSELIS_SINIRI, 0)} · "
-                f"kaldırma haberi filtresi · dibe %{nf(YAKIN, 1)} yaklaşıp dönerse iptal · çıkış hedef ya da 24 saat\n"
+                f"kaldırma haberi filtresi · bıçak filtresi (son {BICAK_SAAT} saatte %{nf(BICAK_ESIK, 0)}+ yüksek dipli V mumu varsa girme) · "
+                f"dibe %{nf(YAKIN, 1)} yaklaşıp dönerse iptal · çıkış hedef, stop ya da 24 saat\n"
                 f"Yeni işlem: {'AÇIK' if self.durum.get('yeni_sinyal') else 'DURDURULDU'}\n\n"
                 "<b>Değiştirmek için</b> /ayar &lt;ad&gt; &lt;değer&gt;\n" +
                 "\n".join(f"• {k}: {v}" for k, v in AYAR_ACIKLAMA.items()))
@@ -1063,6 +1176,16 @@ class Uygulama:
                     elif deger.lower() in ("izole", "isolated"): a["marj_tipi"] = "ISOLATED"
                     else: return "marj: cross ya da izole"
                     self.durum["ayarli"] = {}
+                elif ad == "stop":
+                    if deger.lower() in ("kapali", "kapalı", "yok", "0"): a["stop_yuzde"] = 0
+                    else:
+                        v = float(deger)
+                        if not 5 <= v <= 95: return "Stop yüzdesi 5 ile 95 arasında olmalı (ya da 'kapali')."
+                        a["stop_yuzde"] = v
+                elif ad == "bicak":
+                    if deger.lower() in ("acik", "açık", "ac", "aç", "1"): a["bicak"] = True
+                    elif deger.lower() in ("kapali", "kapalı", "0"): a["bicak"] = False
+                    else: return "bicak: acik ya da kapali"
                 elif ad == "maks":
                     v = int(float(deger))
                     if not 1 <= v <= 50: return "En fazla işlem 1 ile 50 arasında olmalı."
@@ -1072,7 +1195,9 @@ class Uygulama:
                 self.ayar_kaydet()
         except (ValueError, IndexError):
             return "Değer anlaşılamadı. Örnek: /ayar tutar 100 · /ayar kaldirac 10 · /ayar maks 10"
-        not_ = "\nKaldıraç ve marj tipi her coinde bir sonraki yeni emirde uygulanır; açık pozisyonu olan coinde Binance değiştirmeye izin vermeyebilir." if ad in ("kaldirac", "marj") else ""
+        if ad == "stop": not_ = "\nYeni stop seviyesi yeni girişlerde uygulanır; açık işlemlerin stopları değişmez."
+        else: not_ = ""
+        not_ += "\nKaldıraç ve marj tipi her coinde bir sonraki yeni emirde uygulanır; açık pozisyonu olan coinde Binance değiştirmeye izin vermeyebilir." if ad in ("kaldirac", "marj") else ""
         return "✅ Kaydedildi. Yeni işlemlerde geçerli.\n" + self.kisa_ayar() + not_
 
     def durum_metni(self):
@@ -1086,7 +1211,7 @@ class Uygulama:
                 f"Cüzdan {nf(h['cuzdan'])} $ · açık K/Z {isaret(h['pnl'])} $ · kullanılabilir {nf(h['kullanilabilir'])} $\n"
                 f"Açık işlem {len(acik)}/{self.m.maks()} · alış emrinde {len(emirde)} · sırada {len(bekliyor)} · pozisyon {nf(h['nominal'], 0)} $\n"
                 f"Bugün: {o.get('sinyal', 0)} V mumu · {o.get('kurulum', 0)} kurulum · {o.get('giris', 0)} giriş · {o.get('hedef', 0)} hedef · "
-                f"{o.get('kapanan', 0)} kapanış · {isaret(o.get('kz', 0))} $\n"
+                f"{o.get('kapanan', 0)} kapanış · {o.get('stop', 0)} stop · {o.get('bicak', 0)} bıçak · {isaret(o.get('kz', 0))} $\n"
                 f"Piyasa bağlantısı {ws}/{len(self.p.istemciler)} · {len(self.p.hazir)} coin · son mum "
                 f"{datetime.fromtimestamp(son, TR).strftime('%H:%M:%S') if son else '—'}\n" + self.kisa_ayar())
 

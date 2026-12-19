@@ -1,4 +1,4 @@
-# V mumu işlem programı (sürüm 2 · 1 dakika)
+# V mumu işlem programı (sürüm 2.1 · 1 dakika)
 
 Binance USDT-M vadelilerde **1 dakikalık V mumu** kuralıyla **gerçek emir** açan program. Telegram'dan yönetilir. Piyasa verisi Binance websocket'inden anlık gelir; ek paket gerekmez.
 
@@ -7,10 +7,12 @@ Binance USDT-M vadelilerde **1 dakikalık V mumu** kuralıyla **gerçek emir** a
 |---|---|
 | 🟡 Sinyal | Her 1 dk mum kapanınca tüm kripto coinlerde V mumu aranır: mum içi hareket ≥ %2, kapanış önceki 2 mumun tepesinin üstünde, dip son 10 mumun en düşüğü. |
 | Filtre | V mumu hacmi 1 milyon $'ın altında · coin son 24 saatte %18'den az yükselmiş · Binance'te spot ya da vadeli kaldırma (delist) duyurusu yok. |
+| 🔪 Bıçak | Aynı coinde son 3 saatte dibi yeni dipten %3'ten fazla yüksek bir V mumu olduysa girilmez: coin basamak basamak düşüyor demektir (hack, balina satışı, kilit açılımı). |
 | 🟢 Giriş | Dibe tek limit alış konur (işlem başı tutar). Dolunca V kapanışına hedef satış (sadece azaltma) konur. |
 | ✕ İptal | Giriş olmadan fiyat V tepesi + mum boyuna çıkarsa ya da dibe %0,2 yaklaşıp değmeden hedefe çıkarsa alış emri silinir. |
 | ✅ Hedef | V mumunun kapanışında kâr alır. |
 | ⏱ Süre | Girişten 24 saat sonra hedefe varmadıysa piyasa fiyatından kapanır. |
+| 🛑 Stop | Girişle birlikte girişin %60 altına sadece azaltma yönünde stop-piyasa emri konur (Binance koşullu emir servisi). Hedef ya da süre ile kapanınca stop silinir. |
 | 🔟 Sınır | Aynı anda en fazla 10 açık işlem. 10 dolunca dolmamış alış emirleri silinir, yer açılınca geri konur. 10 doluyken dibe değen kurulum atlanır. Aynı anda birkaç emir dolup 10 aşılırsa en son açılan fazla işlem hemen kapatılır. |
 
 Kaldırma duyuruları 2 dakikada bir Binance duyurularından ve saatte bir vadeli sözleşme listesinden kontrol edilir. Duyuru gelen coinde bekleyen kurulumlar iptal edilir, yeni işlem açılmaz; açık işlem kurala göre devam eder.
@@ -27,6 +29,8 @@ Program Binance'teki pozisyonlarla dakikada bir karşılaştırma yapar; elle ka
   - `/ayar kaldirac 10`
   - `/ayar marj cross` ya da `/ayar marj izole`
   - `/ayar maks 10` aynı anda en fazla açık işlem
+  - `/ayar stop 60` stop seviyesi (girişin yüzde kaç altı) · `/ayar stop kapali`
+  - `/ayar bicak acik` ya da `/ayar bicak kapali`
 - `/baslat` yeni sinyallerde işlem açmaya başla (ilk açılışta kapalıdır)
 - `/durdur` yeni işlem açma, bekleyen alış emirlerini sil; açık işlemler kurala göre devam eder
 - `/kapat EVET` tüm emirleri sil, tüm program pozisyonlarını piyasa fiyatından kapat
@@ -36,7 +40,10 @@ Program Binance'teki pozisyonlarla dakikada bir karşılaştırma yapar; elle ka
 ## Güvenlik ve risk
 - Binance API anahtarında **para çekme izni kapalı** olmalı (program açıksa kabul etmez), sadece **vadeli işlem izni** açık ve anahtar **sunucunun IP adresine kilitli** olmalı.
 - Anahtarlar sadece sunucudaki `ayarlar.json` dosyasında durur (sadece program kullanıcısı okuyabilir). Kimseyle paylaşmayın.
-- Backtest (2020 – Aralık 2026, işlem başı 100 $, en fazla 10 işlem): açık pozisyonların anlık en büyük toplam zararı yaklaşık 425 $, anlık zarar dahil en derin geri çekilme yaklaşık 480 $. Bekleyen alış emirleri de teminat ayırır (en fazla 40 emir). İşlem başı 100 $ için kasada en az 1.000 $ önerilir; tutarı artırırsanız aynı oranda artırın.
+- Backtest (2020 – Aralık 2026, işlem başı 100 $, en fazla 10 işlem, bıçak filtresi ve %60 stop ile): tek işlemde en büyük zarar ~60 $, açık pozisyonların anlık en büyük toplam zararı ~310 $, gerçekleşen en derin geri çekilme ~320 $. Bekleyen alış emirleri de teminat ayırır (en fazla 40 emir). İşlem başı 100 $ için kasada en az 1.000 $ önerilir; tutarı artırırsanız aynı oranda artırın.
+
+## Sürüm 2.0'dan geçiş
+Telegram'da `/guncelle` yeterli. Bıçak filtresi ve %60 stop varsayılan olarak açık gelir; açık işlemlere stop, programın ilk döngüsünde eklenir.
 
 ## Sürüm 1'den geçiş
 Sunucuda 1.x çalışıyorsa Telegram'da `/guncelle` yeterli. API anahtarları ve Telegram bağlantısı korunur; ayarlar yeni sistemin başlangıç değerlerine (100 $ · 10x cross · en fazla 10 işlem) döner. Sonra `/ayarlar` ile kontrol edip `/baslat` yazın.
