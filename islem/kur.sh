@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Taker · V mumu işlem programı — Ubuntu/Debian sunucu kurulumu
+# Taker · 1 dk V mumu işlem programı (sürüm 2) — Ubuntu/Debian sunucu kurulumu
 # Kullanım (sunucuda root olarak):
 #   curl -fsSL https://raw.githubusercontent.com/kagankoruk-collab/taker/main/islem/kur.sh | bash
 set -euo pipefail
@@ -38,7 +38,7 @@ chmod 600 "$KLASOR/ayarlar.json"
 echo "==> Servis kuruluyor"
 cat > /etc/systemd/system/$SERVIS.service <<EOF
 [Unit]
-Description=Taker V mumu islem programi
+Description=Taker 1 dk V mumu islem programi
 After=network-online.target time-sync.target
 Wants=network-online.target
 

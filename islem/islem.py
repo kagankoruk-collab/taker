@@ -1,41 +1,57 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Taker · V mumu işlem botu (Binance USDT-M vadeli)
+Taker · 1 dakikalık V mumu işlem botu (Binance USDT-M vadeli)
 
-Kural (15 dk, backtest ile aynı):
-  V mumu  : mum içi hareket ≥ eşik (%5), kapanış önceki 2 mumun tepesinin üstünde,
-            mumun ya da bir önceki mumun iğnesi son 10 mumun en düşüğü (önceki mumsa kırmızı olmalı)
-  Dip     : min(V mumu dibi, önceki mumun dibi)        Hedef: V mumunun kapanışı
-  İptal   : giriş olmadan fiyat V tepesi + mum boyuna çıkarsa alış emri silinir
-  Kademe  : %20 dipte · dolunca %60 dibin %20 altında · dolunca %20 dibin %30 altında (ayarlanabilir)
-  Çıkış   : her kademe hedefte (limit, sadece azaltma) ya da kendi girişinden 7 gün sonra piyasa fiyatından
-  Pencere : ilk kademe kapanınca dolmamış derin emirler silinir
+Kural (backtest ile aynı, 2020 – Aralık 2026):
+  V mumu  : 1 dk mumda (tepe − dip) / dip ≥ %2, kapanış önceki 2 mumun tepesinin üstünde,
+            (V dibi ≤ önceki mumun dibi ya da önceki mum kırmızı), dip = min(V dibi, önceki mumun dibi)
+            son 10 mumun (V dahil) en düşüğü, önceki 20 mumda hacim var, coin en az 200 dakikalık
+  Filtre  : V mumu hacmi < 1.000.000 $ · son 24 saatte yükseliş < %18 ·
+            Binance spot ya da vadeli kaldırma (delist) duyurusu olan coinlerde duyurudan itibaren işlem yok
+  Giriş   : dibe tek limit alış (sinyal başına tutar), süre sınırı yok
+  İptal   : giriş olmadan fiyat V tepesi + mum boyuna çıkarsa ·
+            fiyat dibe %0,2 yaklaşıp değmeden V kapanışına (hedefe) çıkarsa
+  Çıkış   : hedef = V kapanışı (limit, sadece azaltma) · girişten 24 saat sonra piyasa fiyatından
+  Sınır   : aynı anda en fazla 10 açık işlem. 10 dolunca dolmamış alış emirleri silinir, yer açılınca geri konur;
+            10 doluyken dibe değen kurulum atlanır (backtest ile aynı). Aynı anda birkaç emir dolup 10 aşılırsa
+            en son açılan fazla işlem hemen piyasa fiyatından kapatılır.
 
-Binance limit emirleri anlık fiyatın belli bir bandı dışında kabul etmiyor (çoğu coinde %15).
-Bu yüzden derin alışlar ve hedef satışları fiyat banda girince konur; program 5 saniyede bir fiyatları izler.
+Piyasa verisi Binance websocket'inden (wss://fstream.binance.com/market) anlık gelir; ek paket gerekmez.
 
 Çalıştırma : python3 islem.py          (gerçek emir)
 Kurulum    : python3 islem.py --kur    (Telegram ve Binance anahtarlarını sorar, ayarlar.json'a yazar)
 """
-import json, os, sys, time, hmac, hashlib, math, threading, logging, urllib.parse, getpass, random, string, traceback
+import json, os, sys, time, hmac, hashlib, math, threading, logging, urllib.parse, getpass, random, string
+import socket, ssl, base64, struct, queue, re
 from decimal import Decimal, ROUND_DOWN, ROUND_UP
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 from logging.handlers import RotatingFileHandler
 
 import requests
 
-SURUM = "1.4"
+SURUM = "2.0"
 KLASOR = os.path.dirname(os.path.abspath(__file__))
 AYAR_DOSYA = os.path.join(KLASOR, "ayarlar.json")
-DURUM_DOSYA = os.path.join(KLASOR, "durum.json")
+DURUM_DOSYA = os.path.join(KLASOR, "durum_v2.json")
 KAYNAK = "https://raw.githubusercontent.com/kagankoruk-collab/taker/main/islem/islem.py"
 TR = timezone(timedelta(hours=3))
-P15 = 900_000
-DIP_MUM = 10            # dip, son 10 mumun (V mumu dahil) en düşüğü olmalı
+P1 = 60_000
+SAAT = 3_600_000
 GUN = 86_400_000
 log = logging.getLogger("islem")
+
+# ---- kural (backtest ile birebir)
+ESIK = 2.0              # V mumu en az hareket %
+TEPE = 2                # kapanış önceki 2 mumun tepesinin üstünde
+DIP_MUM = 10            # dip, son 10 mumun (V dahil) en düşüğü
+HACIM_SINIRI = 1_000_000.0
+YUKSELIS_SINIRI = 18.0  # son 24 saatte yükseliş %
+YAKIN = 0.2             # dibe %0,2 yaklaşıp hedefe çıkarsa iptal
+SURE = 24 * SAAT        # girişten sonra en uzun süre
+EN_AZ_MUM = 200         # coin en az 200 dakikalık olmalı
+TAMPON = 40             # coin başına bellekte tutulan kapanmış mum
+EMIR_TAVANI = 40        # borsada aynı anda en fazla bekleyen alış emri (dibe en yakın olanlar)
 
 VARSAYILAN = {
     "telegram_token": "",
@@ -43,39 +59,29 @@ VARSAYILAN = {
     "binance_api_key": "",
     "binance_api_secret": "",
     "api_adresi": "https://fapi.binance.com",
-    # para ve risk
-    "sinyal_tutari": 25.0,           # sinyal başına toplam USDT (tüm kademeler)
-    "tutar_oto": False,              # True: sinyal tutarı = cüzdan bakiyesi ÷ bakiye_bolen
-    "bakiye_bolen": 40,
-    "kademeler": [[0, 20], [20, 60], [30, 20]],   # [dipten % aşağı, tutardan % pay]
+    "ws_adresi": "wss://fstream.binance.com/market/stream",
+    "islem_tutari": 100.0,           # işlem başı pozisyon büyüklüğü (USDT)
+    "tutar_oto": False,              # True: tutar = cüzdan bakiyesi ÷ bakiye_bolen
+    "bakiye_bolen": 20,
     "kaldirac": 10,
     "marj_tipi": "CROSSED",          # CROSSED ya da ISOLATED
-    "pozisyon_siniri_kat": 1.5,      # açık pozisyon + bekleyen alışlar ≤ kat × cüzdan bakiyesi
-    "sure_gun": 7,
-    # kural
-    "esik_yuzde": 5.0,
-    "tepe_sayisi": 2,
-    "iptal_kurali": True,
-    "en_az_gecmis_saat": 50,         # yeni listelenen coinlerde ilk 50 saat sinyal alınmaz (backtest: 200 mum)
+    "en_fazla_islem": 10,
     "haric": [],
+    "surum": 2,
 }
 AYAR_ACIKLAMA = {
-    "tutar": "sinyal başına toplam USDT, ya da 'oto' (bakiye ÷ bölen)",
+    "tutar": "işlem başı pozisyon (USDT), ya da 'oto' (bakiye ÷ bölen)",
     "bolen": "oto tutarda bakiyenin bölüneceği sayı",
     "kaldirac": "1–50",
     "marj": "cross ya da izole",
-    "sinir": "açık pozisyon sınırı, cüzdan bakiyesinin katı (örn. 1.5)",
-    "kademe": "seviye:pay listesi, örn. 0:20,20:60,30:20",
-    "sure": "kademe başına en uzun süre (gün)",
-    "esik": "V mumu en az hareket yüzdesi",
-    "tepe": "kapanışın üstünde olacağı önceki mum sayısı",
-    "iptal": "ac ya da kapa",
+    "maks": "aynı anda en fazla açık işlem (1–50)",
 }
 
 # ------------------------------------------------------------------ yardımcılar
 def simdi_ms(): return int(time.time() * 1000)
 def tarih_saat(ms): return datetime.fromtimestamp(ms / 1000, TR).strftime("%d.%m %H:%M")
 def nf(x, d=2): return f"{x:,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+def isaret(x, d=2): return ("+" if x >= 0 else "") + nf(x, d)
 def fiyat_yaz(x):
     if x == 0: return "0"
     b = max(2, min(10, 4 - int(math.floor(math.log10(abs(x))))))
@@ -87,9 +93,14 @@ def kaydet_json(yol, veri):
     os.replace(gecici, yol)
 
 def ayarlari_oku():
-    a = json.loads(json.dumps(VARSAYILAN))
+    a = json.loads(json.dumps(VARSAYILAN)); disk = {}
     if os.path.exists(AYAR_DOSYA):
-        with open(AYAR_DOSYA, encoding="utf-8") as f: a.update(json.load(f))
+        with open(AYAR_DOSYA, encoding="utf-8") as f: disk = json.load(f)
+    a.update(disk)
+    if disk and disk.get("surum") != 2:          # 1.x'ten geçiş: yeni sistemin başlangıç ayarları
+        for k in ("islem_tutari", "tutar_oto", "bakiye_bolen", "kaldirac", "marj_tipi", "en_fazla_islem", "ws_adresi", "surum"):
+            a[k] = VARSAYILAN[k]
+        a["_gecis"] = True
     return a
 
 def asagi(x, adim):
@@ -102,7 +113,7 @@ class BinanceHata(Exception):
     def __init__(self, kod, mesaj): super().__init__(f"{kod}: {mesaj}"); self.kod = kod; self.mesaj = mesaj
 class BaglantiHata(Exception): pass
 
-# ------------------------------------------------------------------ Binance
+# ------------------------------------------------------------------ Binance REST
 class Borsa:
     """Binance USDT-M vadeli REST istemcisi."""
     def __init__(self, anahtar, gizli, taban):
@@ -148,10 +159,14 @@ class Borsa:
 
     # ---- herkese açık
     def semboller(self):
-        ex = self.istek("GET", "/fapi/v1/exchangeInfo"); out = {}
+        """İşlem gören kripto vadelileri ve kaldırılacağı ilan edilmiş olanlar (teslim tarihi atanmış / durumu değişmiş)."""
+        ex = self.istek("GET", "/fapi/v1/exchangeInfo"); out = {}; kalkacak = set()
         for s in ex["symbols"]:
-            if s.get("contractType") != "PERPETUAL" or s.get("quoteAsset") != "USDT" or s.get("status") != "TRADING": continue
+            if s.get("contractType") != "PERPETUAL" or s.get("quoteAsset") != "USDT": continue
             if s.get("underlyingType") not in ("COIN", "PREMARKET"): continue
+            if s.get("status") in ("SETTLING", "DELIVERING", "CLOSE") or int(s.get("deliveryDate") or 4133404800000) < 4_000_000_000_000:
+                kalkacak.add(s["symbol"])
+            if s.get("status") != "TRADING": continue
             f = {x["filterType"]: x for x in s["filters"]}
             pp = f.get("PERCENT_PRICE", {})
             out[s["symbol"]] = dict(
@@ -161,11 +176,15 @@ class Borsa:
                 minnot=float(f.get("MIN_NOTIONAL", {}).get("notional", 5)),
                 alt=float(pp.get("multiplierDown", 0.85)), ust=float(pp.get("multiplierUp", 1.15)),
                 listeleme=int(s.get("onboardDate") or 0))
-        return out
+        return out, kalkacak
 
-    def mumlar(self, sym, limit=30):
-        d = self.istek("GET", "/fapi/v1/klines", {"symbol": sym, "interval": "15m", "limit": limit})
+    def mumlar(self, sym, limit=TAMPON + 1, bas=None):
+        d = self.istek("GET", "/fapi/v1/klines", {"symbol": sym, "interval": "1m", "limit": limit, "startTime": bas})
         return [(int(x[0]), float(x[1]), float(x[2]), float(x[3]), float(x[4]), float(x[7])) for x in d or []]
+
+    def acilis_24s(self):
+        """Her coinin 24 saat önceki fiyatı (kayan 24 saatlik özet)."""
+        return {x["symbol"]: float(x["openPrice"]) for x in self.istek("GET", "/fapi/v1/ticker/24hr") if float(x.get("openPrice") or 0) > 0}
 
     def fiyatlar(self):
         return {x["symbol"]: float(x["markPrice"]) for x in self.istek("GET", "/fapi/v1/premiumIndex") if float(x.get("markPrice") or 0) > 0}
@@ -202,7 +221,7 @@ class Borsa:
             raise
 
     def acik_emirler(self):
-        return {o["clientOrderId"]: o for o in self.istek("GET", "/fapi/v1/openOrders", imzali=True) if o["clientOrderId"].startswith("tk")}
+        return {o["clientOrderId"]: o for o in self.istek("GET", "/fapi/v1/openOrders", imzali=True) if o["clientOrderId"].startswith("v2")}
 
     def ayarla(self, sym, kaldirac, marj):
         try: self.istek("POST", "/fapi/v1/marginType", {"symbol": sym, "marginType": marj}, imzali=True)
@@ -216,466 +235,612 @@ class Borsa:
             self.istek("POST", "/fapi/v1/positionSide/dual", {"dualSidePosition": "false"}, imzali=True)
         return True
 
-# ------------------------------------------------------------------ strateji motoru
-SONUC = {"hedef": "✅ HEDEF", "sure": "⏱ SÜRE DOLDU", "elle": "✋ ELLE KAPANDI", "kapat": "⛔ KAPATILDI"}
+# ------------------------------------------------------------------ websocket (sadece standart kütüphane)
+class WSIstemci:
+    """Basit websocket istemcisi (RFC 6455). Kopunca kendiliğinden yeniden bağlanır; 23 saatte bir yeniler."""
+    GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
-def v_mumu(k, esik, tepe):
-    """k: kapanmış mumlar (t,o,h,l,c,q). Son mum V mumuysa (dip, hedef, iptal) döner."""
-    if len(k) < 22: return None
+    def __init__(self, url, mesaj_cb, ad="ws", bagli_cb=None):
+        self.url, self.cb, self.ad, self.bagli_cb = url, mesaj_cb, ad, bagli_cb
+        self.s = None; self.buf = bytearray(); self.pos = 0; self.dur = False; self.kilit = threading.Lock()
+        self.son_veri = 0.0; self.baglanti = 0
+
+    def _baglan(self):
+        u = urllib.parse.urlsplit(self.url); guvenli = u.scheme == "wss"
+        host, port = u.hostname, u.port or (443 if guvenli else 80)
+        yol = (u.path or "/") + ("?" + u.query if u.query else "")
+        ham = socket.create_connection((host, port), timeout=15)
+        s = ssl.create_default_context().wrap_socket(ham, server_hostname=host) if guvenli else ham
+        anahtar = base64.b64encode(os.urandom(16))
+        s.sendall((f"GET {yol} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                   f"Sec-WebSocket-Key: {anahtar.decode()}\r\nSec-WebSocket-Version: 13\r\n"
+                   f"User-Agent: taker-islem/{SURUM}\r\n\r\n").encode())
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            p = s.recv(4096)
+            if not p: raise ConnectionError("el sıkışma kesildi")
+            buf += p
+            if len(buf) > 65536: raise ConnectionError("el sıkışma çok uzun")
+        bas, kalan = buf.split(b"\r\n\r\n", 1)
+        satirlar = bas.split(b"\r\n")
+        if b" 101" not in satirlar[0]: raise ConnectionError(satirlar[0].decode(errors="replace"))
+        beklenen = base64.b64encode(hashlib.sha1(anahtar + self.GUID).digest())
+        basliklar = {x.split(b":", 1)[0].strip().lower(): x.split(b":", 1)[1].strip() for x in satirlar[1:] if b":" in x}
+        if basliklar.get(b"sec-websocket-accept") != beklenen: raise ConnectionError("el sıkışma doğrulanamadı")
+        self.s = s; self.buf = bytearray(kalan); self.pos = 0
+
+    def _oku(self, n):
+        while len(self.buf) - self.pos < n:
+            if self.pos: del self.buf[:self.pos]; self.pos = 0
+            p = self.s.recv(262144)
+            if not p: raise ConnectionError("bağlantı kapandı")
+            self.buf += p; self.son_veri = time.time()
+        out = bytes(self.buf[self.pos:self.pos + n]); self.pos += n
+        return out
+
+    def _cerceve(self):
+        b1, b2 = self._oku(2)
+        fin, op, maskeli, n = b1 & 0x80, b1 & 0x0F, b2 & 0x80, b2 & 0x7F
+        if n == 126: n = struct.unpack(">H", self._oku(2))[0]
+        elif n == 127: n = struct.unpack(">Q", self._oku(8))[0]
+        mk = self._oku(4) if maskeli else None
+        veri = self._oku(n)
+        if mk: veri = bytes(b ^ mk[i % 4] for i, b in enumerate(veri))
+        return fin, op, veri
+
+    def gonder(self, op, veri=b""):
+        mk = os.urandom(4); n = len(veri)
+        bas = bytes([0x80 | op]) + (bytes([0x80 | n]) if n < 126 else
+                                     bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 else
+                                     bytes([0x80 | 127]) + struct.pack(">Q", n))
+        govde = bytes(b ^ mk[i % 4] for i, b in enumerate(veri))
+        with self.kilit: self.s.sendall(bas + mk + govde)
+
+    def kapat(self):
+        try:
+            if self.s: self.s.close()
+        except Exception: pass
+
+    def calis(self):
+        bekle = 1
+        while not self.dur:
+            try:
+                self._baglan(); self.baglanti = time.time(); self.son_veri = time.time()
+                self.s.settimeout(90); bekle = 1; parca = []
+                log.info("%s bağlandı", self.ad)
+                if self.bagli_cb: self.bagli_cb()
+                while not self.dur:
+                    if time.time() - self.baglanti > 23 * 3600: break          # Binance bağlantıyı 24 saatte keser
+                    fin, op, veri = self._cerceve()
+                    if op == 9: self.gonder(10, veri)                           # ping → pong
+                    elif op == 8: break
+                    elif op in (0, 1, 2):
+                        parca.append(veri)
+                        if fin:
+                            m = b"".join(parca); parca = []
+                            try: self.cb(m)
+                            except Exception: log.exception("%s mesaj işlenemedi", self.ad)
+            except Exception as e:
+                log.warning("%s bağlantı: %s", self.ad, e)
+            finally:
+                self.kapat()
+            if not self.dur:
+                time.sleep(bekle); bekle = min(30, bekle * 2)
+
+# ------------------------------------------------------------------ piyasa verisi (1 dk mumlar)
+class Piyasa:
+    """Tüm coinlerin 1 dk mumlarını websocket'ten takip eder. Kapanan her mum kuyruğa düşer."""
+    GRUP = 150
+
+    def __init__(self, borsa, ws_adres):
+        self.b, self.ws_adres = borsa, ws_adres.rstrip("/")
+        self.mum = {}; self.fiyat = {}; self.eksik = set(); self.hazir = set()
+        self.kuyruk = queue.Queue(); self.kilit = threading.Lock()
+        self.istemciler = []; self.semboller = []
+        self.son_kapanis = 0; self.son_mesaj = 0
+
+    def mumlar(self, sym):
+        with self.kilit: return list(self.mum.get(sym, ()))
+
+    def baslat(self, semboller):
+        self.semboller = sorted(semboller)
+        for i in range(0, len(self.semboller), self.GRUP):
+            grup = self.semboller[i:i + self.GRUP]
+            url = self.ws_adres + "?streams=" + "/".join(s.lower() + "@kline_1m" for s in grup)
+            w = WSIstemci(url, self.mesaj, ad=f"piyasa-{i // self.GRUP + 1}")
+            threading.Thread(target=w.calis, daemon=True).start(); self.istemciler.append(w)
+        threading.Thread(target=self.doldur, args=([s for s in self.semboller if s not in self.hazir],), daemon=True).start()
+
+    def yenile(self, semboller):
+        """Coin listesi değişince bağlantıları yeniden kurar."""
+        if sorted(semboller) == self.semboller: return
+        for w in self.istemciler: w.dur = True; w.kapat()
+        self.istemciler = []
+        with self.kilit:
+            for s in list(self.mum):
+                if s not in semboller: self.mum.pop(s, None); self.hazir.discard(s)
+        self.baslat(semboller)
+
+    def mesaj(self, ham):
+        j = json.loads(ham); d = j.get("data") or j; k = d.get("k")
+        if not k: return
+        sym = d.get("s") or k.get("s"); c = float(k["c"])
+        self.fiyat[sym] = c; self.son_mesaj = time.time()
+        if not k.get("x"): return
+        m = (int(k["t"]), float(k["o"]), float(k["h"]), float(k["l"]), c, float(k["q"]))
+        with self.kilit:
+            liste = self.mum.setdefault(sym, [])
+            if liste and m[0] <= liste[-1][0]: return
+            if liste and m[0] != liste[-1][0] + P1: self.eksik.add(sym)
+            liste.append(m); del liste[:-TAMPON]
+        self.son_kapanis = time.time()
+        self.kuyruk.put((sym, m[0]))
+
+    def tek_doldur(self, sym):
+        k = [x for x in self.b.mumlar(sym, TAMPON + 1) if x[0] + P1 <= self.b.sunucu_ms()]
+        with self.kilit:
+            eski = {x[0]: x for x in self.mum.get(sym, [])}
+            for x in k: eski[x[0]] = x
+            self.mum[sym] = sorted(eski.values())[-TAMPON:]
+            self.eksik.discard(sym); self.hazir.add(sym)
+
+    def doldur(self, semboller):
+        """Açılışta her coinin son mumlarını REST'ten çeker (4 kol, saniyede ~15 istek)."""
+        def kol(liste):
+            for sym in liste:
+                try: self.tek_doldur(sym)
+                except Exception as e: log.warning("%s mumları alınamadı: %s", sym, e); self.eksik.add(sym)
+                time.sleep(0.25)
+        kollar = [threading.Thread(target=kol, args=(semboller[i::4],), daemon=True) for i in range(4)]
+        for k in kollar: k.start()
+        for k in kollar: k.join()
+        log.info("mum geçmişi dolduruldu: %d coin", len(self.hazir))
+
+    def bagli_sayi(self):
+        return sum(1 for w in self.istemciler if w.s is not None and time.time() - w.son_veri < 120)
+
+# ------------------------------------------------------------------ kaldırma (delist) duyuruları
+DUYURU_LISTE = "https://www.binance.com/bapi/composite/v1/public/cms/article/list/query"
+DUYURU_DETAY = "https://www.binance.com/bapi/composite/v1/public/cms/article/detail/query"
+SEMBOL_RE = re.compile(r"(?<![0-9A-Z])([0-9A-Z]{2,}USDT)(?![0-9A-Z])")
+SPOT_RE = re.compile(r"^Binance Will Delist (.+?) on \d{4}-\d{2}-\d{2}")
+
+def _metin(dugum, out):
+    if isinstance(dugum, dict):
+        if dugum.get("node") == "text": out.append(dugum.get("text", ""))
+        for ch in dugum.get("child", []) or []: _metin(ch, out)
+
+def duyuru_sembolleri(baslik, detay_al, bilinen):
+    """Duyuru başlığından (gerekirse metninden) etkilenen vadeli sembolleri çıkarır."""
+    out = set()
+    if baslik.startswith("Binance Futures Will Delist"):
+        out = set(SEMBOL_RE.findall(baslik))
+        if not out:
+            try: out = set(SEMBOL_RE.findall(detay_al()))
+            except Exception as e: log.warning("duyuru metni alınamadı: %s", e)
+    m = SPOT_RE.match(baslik)
+    if m:
+        for tok in [x.strip() for x in re.split(r",|\band\b|&", m.group(1)) if x.strip()]:
+            for on in ("", "1000", "1000000", "1M"):
+                if on + tok + "USDT" in bilinen: out.add(on + tok + "USDT")
+    return out
+
+class Duyurular:
+    def __init__(self):
+        self.s = requests.Session(); self.s.headers["User-Agent"] = "Mozilla/5.0"
+
+    def liste(self, sayfa=1, adet=20):
+        r = self.s.get(DUYURU_LISTE, params={"type": 1, "catalogId": 161, "pageNo": sayfa, "pageSize": adet}, timeout=20).json()
+        return r["data"]["catalogs"][0]["articles"]
+
+    def detay(self, kod):
+        d = self.s.get(DUYURU_DETAY, params={"articleCode": kod}, timeout=20).json()["data"]
+        out = []
+        try: _metin(json.loads(d.get("body") or "{}"), out)
+        except Exception: out = [d.get("body") or ""]
+        return " ".join(out)
+
+# ------------------------------------------------------------------ strateji motoru
+SONUC = {"hedef": "✅ HEDEF", "sure": "⏱ 24 SAAT DOLDU", "elle": "✋ ELLE KAPANDI", "kapat": "⛔ KAPATILDI",
+         "fazla": "↩️ SINIR AŞILDI, KAPATILDI"}
+
+def v_mumu(k):
+    """k: ardışık kapanmış 1 dk mumlar (t,o,h,l,c,q). Son mum V mumuysa kurulum bilgisini döner."""
+    if len(k) < 22 or k[-1][0] - k[-21][0] != 20 * P1: return None
     t, o, h, l, c, q = k[-1]
-    if l <= 0 or (h - l) / l * 100 < esik: return None
-    if any(c <= k[-1 - j][2] for j in range(1, tepe + 1)): return None
-    po, pc, pl = k[-2][1], k[-2][4], k[-2][3]
+    if l <= 0 or (h - l) / l * 100 < ESIK: return None
+    if any(c <= k[-1 - j][2] for j in range(1, TEPE + 1)): return None
+    po, pl, pc = k[-2][1], k[-2][3], k[-2][4]
     if not (l <= pl or pc < po): return None
     d = min(l, pl)
     if d <= 0 or c <= d: return None
     if min(x[3] for x in k[-DIP_MUM:]) < d: return None
     if not sum(x[5] for x in k[-21:-1]) > 0: return None
-    return dict(t=t, dip=d, hedef=c, iptal=h + (h - l), hareket=(h - l) / l * 100)
+    return dict(t=t, dip=d, hedef=c, iptal=h + (h - l), hareket=(h - l) / l * 100, hacim=q)
+
+def mum_yolu(o, h, l, c):
+    """Mum içi yol (backtest ile aynı): yeşil o→l→h→c, kırmızı o→h→l→c."""
+    return ((o, l), (l, h), (h, c)) if c >= o else ((o, h), (h, l), (l, c))
 
 class Motor:
-    def __init__(self, borsa, ayar, durum, bildir, saat=None):
-        self.b, self.a, self.d, self.bildir = borsa, ayar, durum, bildir
+    def __init__(self, borsa, piyasa, ayar, durum, bildir, saat=None):
+        self.b, self.p, self.a, self.d, self.bildir = borsa, piyasa, ayar, durum, bildir
         self.saat = saat or borsa.sunucu_ms
         self.kilit = threading.RLock()
-        self.filtre = {}; self.fiyat = {}; self.fiyat_t = 0; self.son_mum = {}
+        self.filtre = {}; self.acilis = {}; self.acilis_t = 0
         self._hesap = None; self._hesap_t = 0
-        for k, v in (("islemler", {}), ("sayac", 0), ("ayarli", {}), ("gorulen", {}), ("yeni_sinyal", False),
-                     ("ozet", {}), ("son_tarama", 0), ("atlanan", 0)):
+        for k, v in (("kurulumlar", {}), ("sayac", 0), ("ayarli", {}), ("gorulen", {}), ("yeni_sinyal", False),
+                     ("ozet", {}), ("delist", {}), ("delist_kod", []), ("gecmis", []), ("atlanan", 0)):
             self.d.setdefault(k, v)
         self.d.setdefault("etiket", "".join(random.choice(string.ascii_lowercase + string.digits) for _ in range(3)))
 
     # ---- yardımcılar
-    def fiyat_yenile(self):
-        self.fiyat.update(self.b.fiyatlar()); self.fiyat_t = self.saat()
+    def fiyat(self, sym): return self.p.fiyat.get(sym)
 
     def hesap(self, taze=False):
         if taze or self._hesap is None or self.saat() - self._hesap_t > 30_000:
             self._hesap = self.b.hesap(); self._hesap_t = self.saat()
         return self._hesap
 
-    def sinyal_tutari(self):
+    def tutar(self):
         if self.a.get("tutar_oto"):
-            return max(0.0, self.hesap()["cuzdan"] / max(1, float(self.a.get("bakiye_bolen") or 40)))
-        return float(self.a["sinyal_tutari"])
+            return max(0.0, self.hesap()["cuzdan"] / max(1, float(self.a.get("bakiye_bolen") or 20)))
+        return float(self.a["islem_tutari"])
+
+    def maks(self): return int(self.a.get("en_fazla_islem") or 10)
 
     def gun_ozet(self, anahtar, deger=1):
         g = datetime.fromtimestamp(self.saat() / 1000, TR).strftime("%Y-%m-%d")
         o = self.d["ozet"].setdefault(g, {}); o[anahtar] = o.get(anahtar, 0) + deger
         for eski in sorted(self.d["ozet"])[:-10]: del self.d["ozet"][eski]
 
-    def bekleyen_alis(self):
-        top = 0.0
-        for isl in self.d["islemler"].values():
-            for kd in isl["kd"]:
-                if kd["durum"] == "emirde": top += (kd["miktar"] - kd.get("dolan", 0)) * kd["fiyat"]
-        return top
+    def aktif(self, *durumlar):
+        return [k for k in self.d["kurulumlar"].values() if k["durum"] in durumlar]
 
-    def sinir_uygun(self, deger):
-        h = self.hesap()
-        if h["cuzdan"] <= 0: return False, "bakiye yok"
-        kullanim = h["nominal"] + self.bekleyen_alis() + deger
-        if kullanim > float(self.a["pozisyon_siniri_kat"]) * h["cuzdan"]:
-            return False, f"pozisyon sınırı ({nf(kullanim, 0)} / {nf(float(self.a['pozisyon_siniri_kat']) * h['cuzdan'], 0)} $)"
-        if deger / max(1, float(self.a["kaldirac"])) > h["kullanilabilir"]:
-            return False, "kullanılabilir teminat yetersiz"
-        return True, ""
-
-    def cid(self, isl, kd, tur, n=0):
-        return f"tk{self.d['etiket']}{isl['id']}k{kd['sv']}{tur}{n}"
+    def cid(self, k, tur, n=0): return f"v2{self.d['etiket']}{k['id']}{tur}{n}"
 
     def sembol_ayarla(self, sym):
-        k = f"{self.a['kaldirac']}|{self.a['marj_tipi']}"
-        if self.d["ayarli"].get(sym) != k:
-            self.b.ayarla(sym, self.a["kaldirac"], self.a["marj_tipi"]); self.d["ayarli"][sym] = k
+        a = f"{self.a['kaldirac']}|{self.a['marj_tipi']}"
+        if self.d["ayarli"].get(sym) != a:
+            self.b.ayarla(sym, self.a["kaldirac"], self.a["marj_tipi"]); self.d["ayarli"][sym] = a
 
-    # ---- tarama
     def semboller_yenile(self):
-        f = self.b.semboller()
+        f, kalkacak = self.b.semboller()
         if f: self.filtre = f
+        an = self.saat()
+        for s in kalkacak:
+            if s not in self.d["delist"]:
+                self.d["delist"][s] = an; self.kaldirma_haberi(s, "Binance vadeli sözleşme listesi")
+        return f
 
-    def tara(self, esz=10):
-        """Son kapanmış 15 dk mumunu tüm coinlerde inceler; yeni V mumlarını işleme çevirir."""
-        an = self.saat(); kapanis = an - an % P15        # son kapanmış mumun bitişi
-        hedef_t = kapanis - P15
-        semboller = [s for s, f in self.filtre.items() if s not in self.a.get("haric", [])
-                     and an - f["listeleme"] >= float(self.a["en_az_gecmis_saat"]) * 3_600_000]
-        def al(sym):
+    def acilis_yenile(self):
+        if self.saat() - self.acilis_t > 30_000:
+            try: self.acilis = self.b.acilis_24s(); self.acilis_t = self.saat()
+            except Exception as e: log.warning("24 saatlik fiyatlar alınamadı: %s", e)
+
+    def yukselis_24s(self, sym, t, c):
+        """V kapanışının 24 saat önceki fiyata göre yükselişi (%)."""
+        o = self.acilis.get(sym) if self.saat() - self.acilis_t < 120_000 else None
+        if not o:
             try:
-                k = [x for x in self.b.mumlar(sym, 30) if x[0] + P15 <= an]
-                return sym, k
-            except Exception as e:
-                return sym, None
-        sonuc = []
-        if esz > 1:
-            with ThreadPoolExecutor(esz) as ex: sonuc = list(ex.map(al, semboller))
-        else: sonuc = [al(s) for s in semboller]
-        hata = sum(1 for _, k in sonuc if k is None)
+                k = self.b.mumlar(sym, 1, bas=t - GUN); o = k[0][1] if k else None
+            except Exception: o = None
+        return (c / o - 1) * 100 if o else None
+
+    # ---- kapanan mum
+    def mum_kapandi(self, sym, t):
+        """Websocket'ten kapanan her 1 dk mum için: bekleyen kurulumların kuralları, sonra V mumu taraması."""
+        if sym in self.p.eksik:
+            try: self.p.tek_doldur(sym)
+            except Exception as e: log.warning("%s eksik mumlar alınamadı: %s", sym, e); return
+        k = self.p.mumlar(sym)
+        if not k or k[-1][0] != t: return
         with self.kilit:
-            self.fiyat_yenile()
-            for sym, k in sonuc:
-                if not k: continue
-                self.son_mum[sym] = k[-1]
-                self.iptal_kontrol(sym, k[-1])
-                if k[-1][0] != hedef_t: continue
-                s = v_mumu(k, float(self.a["esik_yuzde"]), int(self.a["tepe_sayisi"]))
-                if s and self.d["gorulen"].get(sym, 0) < s["t"]:
-                    self.d["gorulen"][sym] = s["t"]
-                    self.gun_ozet("sinyal")
-                    if self.d["yeni_sinyal"]: self.yeni_islem(sym, s)
-            self.d["son_tarama"] = an
-        return len(semboller), hata
+            for kur in self.aktif("bekliyor", "emirde"):
+                if kur["sym"] == sym: self.mum_kurallari(kur, k[-1])
+            if sym not in self.p.hazir or sym not in self.filtre or sym in self.a.get("haric", []): return
+            if t - self.filtre[sym]["listeleme"] < EN_AZ_MUM * P1: return
+            s = v_mumu(k)
+            if not s or self.d["gorulen"].get(sym, 0) >= s["t"]: return
+            self.d["gorulen"][sym] = s["t"]
+            self.gun_ozet("sinyal")
+            if not self.d["yeni_sinyal"]: return
+            neden = None
+            if s["hacim"] >= HACIM_SINIRI: neden = "hacim"
+            elif sym in self.d["delist"]: neden = "kaldırma haberi"
+            else:
+                s["yuk24"] = self.yukselis_24s(sym, s["t"], s["hedef"])
+                if s["yuk24"] is None: neden = "24 saatlik fiyat yok"
+                elif s["yuk24"] >= YUKSELIS_SINIRI: neden = "24 saatte yükseliş"
+            if neden:
+                self.gun_ozet("filtre"); log.info("%s V mumu %s filtrelendi (%s)", sym, tarih_saat(s["t"]), neden); return
+            self.yeni_kurulum(sym, s)
 
-    def yeniden_oynat(self, k, bas):
-        """Kapanmış mumlarda geçmiş V mumlarını kurallara göre bugüne kadar oynatır.
-        Döner: (sinyal, durum, sanal) — durum: iptal / bekliyor / acik / bitti; sanal: {seviye: giriş zamanı}."""
-        es, tp = float(self.a["esik_yuzde"]), int(self.a["tepe_sayisi"])
-        sure = int(float(self.a["sure_gun"]) * GUN); an = k[-1][0] + P15
-        sv = [x[0] for x in self.a["kademeler"]]; iptal_acik = self.a.get("iptal_kurali", True)
-        out = []
-        for i in range(29, len(k)):
-            if k[i][0] < bas: continue
-            s = v_mumu(k[i - 29:i + 1], es, tp)
-            if not s: continue
-            d, hedef = s["dip"], s["hedef"]; g = None; durum = None
-            for j in range(i + 1, len(k)):
-                t, o, h, l, c, q = k[j]
-                vur = iptal_acik and h >= s["iptal"]
-                if l <= d and not (vur and c < o): g = j; break
-                if vur: durum = "iptal"; break
-            if durum: out.append((s, "iptal", None)); continue
-            if g is None: out.append((s, "bekliyor", None)); continue
-            tg = k[g][0]
-            if an >= tg + sure: out.append((s, "bitti", None)); continue
-            if any(k[j][2] >= hedef for j in range(g, len(k)) if not (j == g and k[j][4] < k[j][1])):
-                out.append((s, "bitti", None)); continue
-            sanal = {sv[0]: tg}; j0 = g
-            for lv in sv[1:]:
-                px = d * (1 - lv / 100)
-                jj = next((j for j in range(j0, len(k)) if k[j][3] <= px), None)
-                if jj is None: break
-                sanal[lv] = k[jj][0]; j0 = jj
-            out.append((s, "acik", sanal))
-        return out
+    def mum_kurallari(self, kur, m):
+        """Girişi olmamış kurulumu kapanan mumla kontrol eder (backtest ile aynı mum içi yol)."""
+        t, o, h, l, c, q = m
+        if t <= kur.get("son_mum", kur["t"]): return
+        kur["son_mum"] = t
+        d, yk = kur["dip"], kur["dip"] * (1 + YAKIN / 100)
+        for a, b in mum_yolu(o, h, l, c):
+            if b < a:
+                if b <= d:
+                    if kur["durum"] == "bekliyor":                 # emirde değildi: yer yoktu ya da sırada başkası vardı
+                        self.kurulum_bitir(kur, "atlandi", "dibe değdi, emir yoktu (10 işlem dolu ya da teminat yetersiz)")
+                    return                                         # emirdeyse Binance doldurur
+                if b <= yk: kur["yakin"] = True
+            elif b > a:
+                if b >= kur["iptal"]: return self.kurulum_iptal(kur, "iptal seviyesi")
+                if kur.get("yakin") and b >= kur["hedef"]: return self.kurulum_iptal(kur, "dibe %0,2 yaklaşıp hedefe döndü")
 
-    @staticmethod
-    def elle_kapandi(isl):
-        """İşlem sen kapattığın için mi bitti (Binance'ten elle, /kapat ya da emri elle silerek)?"""
-        return isl["bitti"] and any(k.get("sonuc") in ("elle", "kapat") or k.get("neden") in ("kapat komutu", "emir silindi")
-                                    for k in isl["kd"])
-
-    def gecmis_tara(self, saat=168, hiz=4.0, yeniden=False):
-        """Son `saat` saatin sinyallerini oynatır. Girişi bekleyenlere dip emri konur; kurallara göre açık olması
-        gereken ve fiyatı dibin altında (zararda) olanlara hemen katılınır. Kârdaki açık işlemlere girilmez."""
-        an = self.saat(); limit = min(1000, int(saat * 4) + 40)
-        semboller = [s for s, f in self.filtre.items() if s not in self.a.get("haric", [])
-                     and an - f["listeleme"] >= float(self.a["en_az_gecmis_saat"]) * 3_600_000]
-        hk = threading.Lock(); son = [0.0]
-        def al(sym):
-            with hk:
-                b = son[0] + 1 / hiz - time.time()
-                if b > 0: time.sleep(b)
-                son[0] = time.time()
-            try: return sym, [x for x in self.b.mumlar(sym, limit) if x[0] + P15 <= an]
-            except Exception: return sym, None
-        with ThreadPoolExecutor(3) as ex: sonuc = list(ex.map(al, semboller))
-        say = dict(bekleyen=0, zararda=0, karda=0, iptal=0, biten=0)
-        with self.kilit:
-            self.fiyat_yenile()
-            mevcut = {(i["sym"], i["t"]) for i in self.d["islemler"].values() if not (yeniden and self.elle_kapandi(i))} | \
-                     {(g["sym"], g["t"]) for g in self.d.get("gecmis", [])}
-            for sym, k in sonuc:
-                if not k or len(k) < 30 or not self.fiyat.get(sym): continue
-                m = self.fiyat[sym]
-                for s, durum, sanal in self.yeniden_oynat(k, an - saat * 3_600_000):
-                    if (sym, s["t"]) in mevcut: continue
-                    if durum == "iptal": say["iptal"] += 1; continue
-                    if durum == "bitti": say["biten"] += 1; continue
-                    if durum == "acik" and m > s["dip"]: say["karda"] += 1; continue
-                    if not self.d["yeni_sinyal"]: continue
-                    self.d["gorulen"][sym] = max(self.d["gorulen"].get(sym, 0), s["t"])
-                    say["zararda" if durum == "acik" else "bekleyen"] += 1
-                    s["gecmis"] = True
-                    self.yeni_islem(sym, s, sanal=sanal)
-                    mevcut.add((sym, s["t"]))
-        return say
-
-    def iptal_kontrol(self, sym, mum):
-        """Kapanan mumun tepesi iptal seviyesine çıktıysa giriş olmamış işlemleri iptal eder."""
-        if not self.a.get("iptal_kurali", True): return
-        for isl in list(self.d["islemler"].values()):
-            if isl["sym"] != sym or isl["bitti"] or mum[0] <= isl["t"]: continue
-            k0 = isl["kd"][0]
-            if k0["durum"] in ("hazir", "emirde") and mum[2] >= isl["iptal"]: self.islem_iptal(isl, "iptal seviyesi")
-
-    def yeni_islem(self, sym, s, sanal=None):
-        f = self.filtre.get(sym)
-        if not f: return
-        tutar = self.sinyal_tutari()
+    def yeni_kurulum(self, sym, s):
         self.d["sayac"] += 1
-        iid = format(self.d["sayac"], "x")
-        kds = []
-        for i, (sv, pay) in enumerate(self.a["kademeler"]):
-            px = float(asagi(s["dip"] * (1 - sv / 100), f["tick"]))
-            kds.append(dict(sv=sv, pay=pay, fiyat=px, hedef_deger=tutar * pay / 100, miktar=0.0, dolan=0.0,
-                            durum="hazir" if i == 0 else "bekliyor"))
-        m = self.fiyat.get(sym, 0)
-        if sanal:                                               # kurallara göre girişi olmuş kademeler: zarardaysa hemen katılınır,
-            for kd in kds:                                      # süreleri asıl giriş anından sayılır
-                if kd["sv"] in sanal and m and m <= kd["fiyat"]: kd["sanal_giris_t"] = int(sanal[kd["sv"]])
-        isl = dict(id=iid, sym=sym, t=s["t"], dip=s["dip"], hedef=float(s["hedef"]), iptal=s["iptal"],
-                   hareket=s["hareket"], tutar=tutar, kd=kds, bitti=False, ana_kapandi=False, olusma=self.saat())
-        self.d["islemler"][iid] = isl
-        baslik = ("🟠 <b>ZARARDA KATILIM · " if sanal else "🟠 <b>GEÇMİŞ SİNYAL · ") if s.get("gecmis") else "🟡 <b>SİNYAL · "
-        ek = ""
-        if sanal:
-            ek = "\nKurallara göre açık olması gereken kademeler: " + ", ".join(f"%{sv} ({tarih_saat(t)})" for sv, t in sanal.items()) + \
-                 f"\nŞu anki fiyat {fiyat_yaz(m)} (dipten %{nf((m / s['dip'] - 1) * 100, 1)})"
-        self.bildir("sinyal", baslik + f"{sym}</b>\nV mumu {tarih_saat(s['t'])} · hareket %{nf(s['hareket'], 1)}\n"
-                    f"Dip {fiyat_yaz(s['dip'])} · hedef {fiyat_yaz(s['hedef'])} (+%{nf((s['hedef'] / s['dip'] - 1) * 100, 1)})\n"
-                    f"Kademe: " + " · ".join(f"{k['pay']}% @ {fiyat_yaz(k['fiyat'])}" for k in kds) +
-                    f"\nTutar {nf(tutar)} $ · iptal {fiyat_yaz(s['iptal'])}" + ek)
-        self.kademe_yonet(isl)
+        kur = dict(id=format(self.d["sayac"], "x"), sym=sym, t=s["t"], dip=s["dip"], hedef=float(s["hedef"]), iptal=s["iptal"],
+                   hareket=s["hareket"], hacim=s["hacim"], yuk24=s.get("yuk24"), durum="bekliyor", olusma=self.saat(), son_mum=s["t"])
+        self.d["kurulumlar"][kur["id"]] = kur
+        self.gun_ozet("kurulum")
+        self.bildir("sinyal", f"{sym} · dip {fiyat_yaz(s['dip'])} → hedef {fiyat_yaz(s['hedef'])} (+%{nf((s['hedef'] / s['dip'] - 1) * 100, 1)})")
+        self.yerlestir()
 
-    # ---- emir yardımcıları
+    # ---- yer yönetimi: açık + emirdeki ≤ en fazla işlem
+    def yerlestir(self):
+        """Backtest'teki 10 işlem kuralı: açık işlem sayısı sınırın altındayken bekleyen her kuruluma dip emri konur.
+        Sınır dolunca dolmamış alış emirleri silinir (kurulumlar sırada bekler), yer açılınca geri konur.
+        Aynı anda birkaç emir dolup sınır aşılırsa en son açılan fazla işlemler hemen kapatılır."""
+        if getattr(self, "_yer", False): self._yer_tekrar = True; return
+        self._yer = True
+        try:
+            for _ in range(3):
+                self._yer_tekrar = False; self._yerlestir()
+                if not self._yer_tekrar: break
+        finally:
+            self._yer = False
+
+    def _yerlestir(self):
+        acik = self.aktif("acik")
+        if len(acik) > self.maks():                                   # aynı anda dolan emirler sınırı aştı
+            for kur in sorted(acik, key=lambda k: k["giris_t"], reverse=True)[:len(acik) - self.maks()]:
+                if not kur.get("c_cid"): kur["fazla"] = True; self.piyasa_kapat(kur, "fazla")
+        if len(self.aktif("acik")) >= self.maks():
+            for kur in self.aktif("emirde"):
+                if not kur.get("dolan"): self.emir_sil(kur, "10 işlem dolu", geri=True)
+            return
+        if not self.d.get("yeni_sinyal"): return
+        yer = EMIR_TAVANI - len(self.aktif("emirde"))                 # teminat için borsadaki alış emri sayısına tavan
+        for kur in sorted(self.aktif("bekliyor"), key=lambda k: (self.fiyat(k["sym"]) or 9e99) / k["dip"]):
+            if yer <= 0 or len(self.aktif("acik")) >= self.maks(): break
+            if kur["durum"] == "bekliyor" and self.alis_koy(kur): yer -= 1
+
+    # ---- emirler
     def miktar_hesapla(self, f, deger, px):
         q = asagi(deger / px, f["step"])
         if float(q) < f["minqty"]: q = yukari(f["minqty"], f["step"])
         if float(q) * px < f["minnot"]:
             q = yukari(f["minnot"] * 1.01 / px, f["step"])
-            if float(q) * px > max(deger * 1.6, f["minnot"] * 1.3): return None   # en küçük emir tutarı hedefin çok üstünde
+            if float(q) * px > max(deger * 1.6, f["minnot"] * 1.3): return None
         return q
 
-    def alis_koy(self, isl, kd):
-        f = self.filtre.get(isl["sym"]); m = self.fiyat.get(isl["sym"])
-        if not f or not m: return
-        if kd["fiyat"] < m * f["alt"] * 1.003: return            # fiyat bandı dışında, bekle
-        px = asagi(kd["fiyat"], f["tick"])
-        if kd["fiyat"] > m * f["ust"] * 0.997:                    # fiyat seviyenin çok altına inmiş: piyasadan al
-            px = asagi(m * 1.02, f["tick"])
-        q = self.miktar_hesapla(f, kd["hedef_deger"], kd["fiyat"])
-        if q is None: return self.atla(isl, kd, "en küçük emir tutarı")
-        deger = float(q) * kd["fiyat"]
-        ok, neden = self.sinir_uygun(deger)
-        if not ok: return self.atla(isl, kd, neden)
-        cid = self.cid(isl, kd, "g")
+    def alis_koy(self, kur):
+        """Dibe limit alış koyar. Başarılıysa True."""
+        sym = kur["sym"]; f = self.filtre.get(sym); m = self.fiyat(sym)
+        if not f or not m: return False
+        if kur["dip"] < m * f["alt"] * 1.003: return False          # fiyat bandı dışında: fiyat yaklaşınca konur
+        px = asagi(kur["dip"], f["tick"])
+        q = self.miktar_hesapla(f, self.tutar(), float(px))
+        if q is None: self.kurulum_bitir(kur, "atlandi", "en küçük emir tutarı"); return False
         try:
-            self.sembol_ayarla(isl["sym"])
-            o = self.b.emir(isl["sym"], "BUY", "LIMIT", dstr(q), dstr(px), cid=cid)
+            h = self.hesap()
+            if float(q) * float(px) / max(1, float(self.a["kaldirac"])) > h["kullanilabilir"]:
+                self.teminat_uyar(); return False
+        except (BinanceHata, BaglantiHata): return False
+        kur["en"] = kur.get("en", 0) + 1
+        cid = self.cid(kur, "g", kur["en"])
+        try:
+            self.sembol_ayarla(sym)
+            o = self.b.emir(sym, "BUY", "LIMIT", dstr(q), dstr(px), cid=cid)
         except BaglantiHata:
-            try: o = self.b.sorgu(isl["sym"], cid)
-            except Exception: return
+            try: o = self.b.sorgu(sym, cid)
+            except Exception: return False
         except BinanceHata as e:
-            if e.kod in (-4024, -4016, -4131): return               # bant: sonra tekrar dene
-            if e.kod in (-2019, -2027, -2028): return self.atla(isl, kd, "teminat yetersiz")
-            return self.atla(isl, kd, f"Binance: {e.mesaj}")
-        kd.update(durum="emirde", cid=cid, miktar=float(q), dolan=0.0, emir_t=self.saat())
+            if e.kod in (-4024, -4016, -4131): return False            # bant: sonra tekrar
+            if e.kod in (-2019, -2027, -2028): self.teminat_uyar(); return False
+            self.kurulum_bitir(kur, "atlandi", f"Binance: {e.mesaj}"); return False
+        kur.update(durum="emirde", cid=cid, miktar=float(q), dolan=0.0, emir_t=self.saat(), alis_fiyat=float(px))
+        kur.pop("biz_sildik", None)
         self._hesap = None
-        self.emir_durumu(isl, kd, o)
+        self.emir_durumu(kur, o)
+        return True
 
-    def atla(self, isl, kd, neden):
-        i = isl["kd"].index(kd)
-        for k in isl["kd"][i:]:
-            if k["durum"] in ("bekliyor", "hazir"): k["durum"] = "atlandi"; k["neden"] = neden
-        self.d["atlanan"] += 1
-        if i == 0: self.gun_ozet("atlanan")
-        if neden.startswith("pozisyon sınırı"):                    # sınır bildirimi en çok 30 dakikada bir
-            self.d["sinir_say"] = self.d.get("sinir_say", 0) + 1
-            if self.saat() - self.d.get("sinir_bildirim", 0) > 1_800_000:
-                self.bildir("sinir", f"⚪ Pozisyon sınırı doldu: son 30 dakikada {self.d['sinir_say']} kademe açılmadı ({neden}). "
-                                     f"Sınırı /ayar sinir ile değiştirebilirsin.")
-                self.d["sinir_bildirim"] = self.saat(); self.d["sinir_say"] = 0
-        else:
-            self.bildir("atla", f"⚪ <b>{isl['sym']}</b> %{kd['sv']} kademesi açılmadı: {neden}")
-        self.bitti_mi(isl)
+    def teminat_uyar(self):
+        if self.saat() - self.d.get("teminat_bildirim", 0) > 1_800_000:
+            self.d["teminat_bildirim"] = self.saat()
+            self.bildir("uyari", "⚠️ Kullanılabilir teminat yetersiz: yeni alış emri konamıyor. Bakiyeyi ya da /ayar tutar değerini kontrol et.")
 
-    def emir_durumu(self, isl, kd, o):
-        """Giriş emrinin durumunu işler (o: Binance emir cevabı)."""
+    def emir_durumu(self, kur, o):
         st = o.get("status"); dolan = float(o.get("executedQty") or 0)
         if st == "FILLED" or (st in ("CANCELED", "EXPIRED") and dolan > 0):
-            self.kademe_acildi(isl, kd, dolan, float(o.get("avgPrice") or kd["fiyat"]), int(o.get("updateTime") or self.saat()))
+            self.giris(kur, dolan, float(o.get("avgPrice") or kur["dip"]), int(o.get("updateTime") or self.saat()))
         elif st in ("CANCELED", "EXPIRED", "REJECTED"):
-            kd["durum"] = "iptal"; kd["neden"] = kd.get("neden") or "emir silindi"
-            if isl["kd"].index(kd) == 0 and not kd.get("biz_sildik"):
-                self.bildir("iptal", f"✕ <b>{isl['sym']}</b> alış emri Binance'te silinmiş, işlem kapandı")
-                self.islem_iptal(isl, "emir silindi", bildir=False)
-            self.bitti_mi(isl)
+            if kur.get("geri"):                                      # sıra değişimi: kurulum beklemeye döner
+                kur.pop("geri", None); kur.pop("cid", None); kur["durum"] = "bekliyor"; kur["dolan"] = 0.0
+            elif kur.get("biz_sildik"):
+                self.kurulum_bitir(kur, "iptal", kur.get("neden") or "iptal")
+            else:
+                self.bildir("uyari", f"✕ <b>{kur['sym']}</b> alış emri Binance'te silinmiş, kurulum kapatıldı")
+                self.kurulum_bitir(kur, "iptal", "emir dışarıdan silindi")
         elif st == "PARTIALLY_FILLED":
-            kd["dolan"] = dolan
+            kur["dolan"] = dolan
 
-    def kademe_acildi(self, isl, kd, miktar, px, t):
-        st = kd.pop("sanal_giris_t", None)
-        if st and t - isl.get("olusma", t) < 1_800_000: t = st     # zararda katılım: süre asıl girişten sayılır
-        kd.update(durum="acik", dolan=miktar, giris_fiyat=px, giris_t=t, tp_n=0)
-        kd.pop("tp_cid", None)
+    def giris(self, kur, miktar, px, t):
+        kur.update(durum="acik", dolan=miktar, giris_fiyat=px, giris_t=t, tp_n=0)
+        kur.pop("tp_cid", None); kur.pop("geri", None)
         self._hesap = None
-        i = isl["kd"].index(kd)
         self.gun_ozet("giris")
-        self.bildir("giris", f"🟢 <b>GİRİŞ · {isl['sym']}</b> %{kd['sv']} kademesi\n{nf(miktar * px)} $ @ {fiyat_yaz(px)} → hedef {fiyat_yaz(isl['hedef'])} "
-                    f"(+%{nf((isl['hedef'] / px - 1) * 100, 1)})\nSüre sonu {tarih_saat(t + int(float(self.a['sure_gun']) * GUN))}")
-        if i + 1 < len(isl["kd"]) and isl["kd"][i + 1]["durum"] == "bekliyor" and not isl["ana_kapandi"]:
-            isl["kd"][i + 1]["durum"] = "hazir"
+        self.bildir("giris", f"🟢 <b>GİRİŞ · {kur['sym']}</b>\n{nf(miktar * px)} $ @ {fiyat_yaz(px)} → hedef {fiyat_yaz(kur['hedef'])} "
+                    f"(+%{nf((kur['hedef'] / px - 1) * 100, 1)})\nSüre sonu {tarih_saat(t + SURE)} · açık {len(self.aktif('acik'))}/{self.maks()}")
+        self.hedef_koy(kur)
 
-    def hedef_koy(self, isl, kd):
-        f = self.filtre.get(isl["sym"]); m = self.fiyat.get(isl["sym"])
+    def hedef_koy(self, kur):
+        sym = kur["sym"]; f = self.filtre.get(sym); m = self.fiyat(sym)
         if not f or not m: return
-        if isl["hedef"] > m * f["ust"] * 0.997: return            # bant dışında, fiyat yaklaşınca konur
-        if m >= isl["hedef"]: return self.piyasa_kapat(isl, kd, "hedef")   # fiyat hedefin üstüne sıçramış
-        q = asagi(kd["dolan"], f["step"])
-        if float(q) <= 0: return self.kademe_kapandi(isl, kd, "elle", m)
-        kd["tp_n"] = kd.get("tp_n", 0) + 1
-        cid = self.cid(isl, kd, "h", kd["tp_n"])
+        if m >= kur["hedef"]: return self.piyasa_kapat(kur, "hedef")        # fiyat hedefin üstüne sıçramış
+        if kur["hedef"] > m * f["ust"] * 0.997: return                      # bant dışında, fiyat yaklaşınca konur
+        q = asagi(kur["dolan"], f["step"])
+        if float(q) <= 0: return self.kapandi(kur, "elle", m)
+        kur["tp_n"] = kur.get("tp_n", 0) + 1
+        cid = self.cid(kur, "h", kur["tp_n"])
         try:
-            o = self.b.emir(isl["sym"], "SELL", "LIMIT", dstr(q), dstr(asagi(isl["hedef"], f["tick"])), azalt=True, cid=cid)
+            o = self.b.emir(sym, "SELL", "LIMIT", dstr(q), dstr(asagi(kur["hedef"], f["tick"])), azalt=True, cid=cid)
         except BaglantiHata:
-            try: o = self.b.sorgu(isl["sym"], cid)
+            try: o = self.b.sorgu(sym, cid)
             except Exception: return
         except BinanceHata as e:
             if e.kod in (-4024, -4016, -4131): return
-            if e.kod == -2022: return self.pozisyon_yok(isl, kd)
-            log.warning("%s hedef emri: %s", isl["sym"], e); return
-        kd["tp_cid"] = cid
-        self.hedef_durumu(isl, kd, o)
+            if e.kod == -2022: return self.pozisyon_yok(kur)
+            log.warning("%s hedef emri: %s", sym, e); return
+        kur["tp_cid"] = cid
+        self.hedef_durumu(kur, o)
 
-    def hedef_durumu(self, isl, kd, o):
+    def hedef_durumu(self, kur, o):
         st = o.get("status"); dolan = float(o.get("executedQty") or 0)
         if st == "FILLED":
-            self.kademe_kapandi(isl, kd, "hedef", float(o.get("avgPrice") or isl["hedef"]), int(o.get("updateTime") or self.saat()))
+            self.kapandi(kur, "hedef", float(o.get("avgPrice") or kur["hedef"]), int(o.get("updateTime") or self.saat()))
         elif st in ("CANCELED", "EXPIRED", "REJECTED"):
-            kd.pop("tp_cid", None)
-            if dolan > 0:                                          # kısmen doldu, kalan için yeniden konur
-                kd.setdefault("kismi", []).append([dolan, float(o.get("avgPrice") or isl["hedef"])])
-                kd["dolan"] = max(0.0, kd["dolan"] - dolan)
-                if kd["dolan"] <= 0: self.kademe_kapandi(isl, kd, "hedef", isl["hedef"])
+            kur.pop("tp_cid", None)
+            if dolan > 0:
+                kur.setdefault("kismi", []).append([dolan, float(o.get("avgPrice") or kur["hedef"])])
+                kur["dolan"] = max(0.0, kur["dolan"] - dolan)
+                if kur["dolan"] <= 0: self.kapandi(kur, "hedef", kur["hedef"])
 
-    def piyasa_kapat(self, isl, kd, sonuc):
-        f = self.filtre.get(isl["sym"]) or {}
-        if kd.get("tp_cid"):
-            try: o = self.b.iptal(isl["sym"], kd["tp_cid"])
+    def piyasa_kapat(self, kur, sonuc):
+        sym = kur["sym"]; f = self.filtre.get(sym) or {}
+        if kur.get("tp_cid"):
+            try: o = self.b.iptal(sym, kur["tp_cid"])
             except (BinanceHata, BaglantiHata) as e: log.warning("hedef emri silinemedi: %s", e); return
-            self.hedef_durumu(isl, kd, o)
-            if kd["durum"] != "acik": return
-        q = asagi(kd["dolan"], f.get("mstep", "0.001"))
-        if float(q) <= 0: return self.kademe_kapandi(isl, kd, sonuc, self.fiyat.get(isl["sym"], 0))
-        kd["c_n"] = kd.get("c_n", 0) + 1
-        cid = self.cid(isl, kd, "c", kd["c_n"])
+            self.hedef_durumu(kur, o)
+            if kur["durum"] != "acik": return
+        q = asagi(kur["dolan"], f.get("mstep", "0.001"))
+        if float(q) <= 0: return self.kapandi(kur, sonuc, self.fiyat(sym) or 0)
+        kur["c_n"] = kur.get("c_n", 0) + 1
+        cid = self.cid(kur, "c", kur["c_n"])
         try:
-            o = self.b.emir(isl["sym"], "SELL", "MARKET", dstr(q), azalt=True, cid=cid)
+            o = self.b.emir(sym, "SELL", "MARKET", dstr(q), azalt=True, cid=cid)
         except BaglantiHata:
-            try: o = self.b.sorgu(isl["sym"], cid)
+            try: o = self.b.sorgu(sym, cid)
             except Exception: return
         except BinanceHata as e:
-            if e.kod == -2022: return self.pozisyon_yok(isl, kd)
-            log.warning("%s piyasa kapanışı: %s", isl["sym"], e); return
+            if e.kod == -2022: return self.pozisyon_yok(kur)
+            log.warning("%s piyasa kapanışı: %s", sym, e); return
         if o.get("status") == "FILLED":
-            self.kademe_kapandi(isl, kd, sonuc, float(o.get("avgPrice") or self.fiyat.get(isl["sym"], 0)), int(o.get("updateTime") or self.saat()), taker=True)
+            self.kapandi(kur, sonuc, float(o.get("avgPrice") or self.fiyat(sym) or 0), int(o.get("updateTime") or self.saat()), taker=True)
         else:
-            kd["c_cid"] = cid; kd["c_sonuc"] = sonuc
+            kur["c_cid"] = cid; kur["c_sonuc"] = sonuc
 
-    def pozisyon_yok(self, isl, kd):
-        self.bildir("elle", f"✋ <b>{isl['sym']}</b> %{kd['sv']} kademesi: Binance'te pozisyon bulunamadı (elle kapatılmış olabilir). Takipten çıkarıldı.")
-        self.kademe_kapandi(isl, kd, "elle", self.fiyat.get(isl["sym"], 0), bildir=False)
+    def pozisyon_yok(self, kur):
+        self.bildir("elle", f"✋ <b>{kur['sym']}</b>: Binance'te pozisyon bulunamadı (elle kapatılmış olabilir). Takipten çıkarıldı.")
+        self.kapandi(kur, "elle", self.fiyat(kur["sym"]) or 0, bildir=False)
 
-    def kademe_kapandi(self, isl, kd, sonuc, px, t=None, taker=False, bildir=True):
-        kis = kd.pop("kismi", [])
-        q = kd.get("dolan", 0); giris = kd.get("giris_fiyat", kd["fiyat"])
+    def kapandi(self, kur, sonuc, px, t=None, taker=False, bildir=True):
+        kis = kur.pop("kismi", [])
+        q = kur.get("dolan", 0); giris = kur.get("giris_fiyat", kur["dip"])
         toplam_q = q + sum(x[0] for x in kis)
         brut = q * (px - giris) + sum(a * (b - giris) for a, b in kis)
         ucret = toplam_q * giris * 0.0002 + q * px * (0.0005 if taker else 0.0002) + sum(a * b * 0.0002 for a, b in kis)
         kz = brut - ucret
-        kd.update(durum="kapandi", sonuc=sonuc, cikis_fiyat=px, cikis_t=t or self.saat(), kz=kz, dolan=toplam_q)
-        kd.pop("tp_cid", None); kd.pop("c_cid", None)
+        kur.update(durum="kapandi", sonuc=sonuc, cikis_fiyat=px, cikis_t=t or self.saat(), kz=kz, dolan=toplam_q, bitis=self.saat())
+        kur.pop("tp_cid", None); kur.pop("c_cid", None)
         self._hesap = None
         self.gun_ozet("kapanan"); self.gun_ozet("kz", kz)
         if sonuc == "hedef": self.gun_ozet("hedef")
         if bildir:
-            sure = (kd["cikis_t"] - kd.get("giris_t", kd["cikis_t"])) / 3_600_000
-            self.bildir("kapanis", f"{SONUC.get(sonuc, sonuc)} · <b>{isl['sym']}</b> %{kd['sv']} kademesi\n"
-                        f"{fiyat_yaz(giris)} → {fiyat_yaz(px)} · {'+' if kz >= 0 else ''}{nf(kz)} $ · {nf(sure, 1)} saat")
-        if isl["kd"].index(kd) == 0:
-            isl["ana_kapandi"] = True
-            self.pencere_kapat(isl)
-        self.bitti_mi(isl)
+            sure = (kur["cikis_t"] - kur.get("giris_t", kur["cikis_t"])) / SAAT
+            self.bildir("kapanis", f"{SONUC.get(sonuc, sonuc)} · <b>{kur['sym']}</b>\n{fiyat_yaz(giris)} → {fiyat_yaz(px)} · "
+                        f"{isaret(kz)} $ · {nf(sure, 1)} saat · açık {len(self.aktif('acik'))}/{self.maks()}")
+        self.yerlestir()
 
-    def pencere_kapat(self, isl):
-        """İlk kademe kapandı: dolmamış derin emirler silinir."""
-        for kd in isl["kd"][1:]:
-            if kd["durum"] in ("bekliyor", "hazir"): kd["durum"] = "iptal"; kd["neden"] = "ilk kademe kapandı"
-            elif kd["durum"] == "emirde": self.emir_sil(isl, kd, "ilk kademe kapandı")
-
-    def emir_sil(self, isl, kd, neden):
-        kd["biz_sildik"] = True; kd["neden"] = neden
-        try: o = self.b.iptal(isl["sym"], kd["cid"])
+    def emir_sil(self, kur, neden, geri=False):
+        kur["biz_sildik"] = True; kur["neden"] = neden
+        if geri: kur["geri"] = True
+        try: o = self.b.iptal(kur["sym"], kur["cid"])
         except (BinanceHata, BaglantiHata) as e:
-            log.warning("%s emir silinemedi: %s", isl["sym"], e); kd["sil_bekliyor"] = True; return
-        kd.pop("sil_bekliyor", None)
-        self.emir_durumu(isl, kd, o)
+            log.warning("%s emir silinemedi: %s", kur["sym"], e); kur["sil_bekliyor"] = True; return
+        kur.pop("sil_bekliyor", None)
+        self.emir_durumu(kur, o)
 
-    def islem_iptal(self, isl, neden, bildir=True):
-        k0 = isl["kd"][0]
-        if k0["durum"] == "emirde":
-            self.emir_sil(isl, k0, neden)
-            if k0["durum"] == "acik": return                       # silinirken dolmuş
-        if k0["durum"] in ("hazir", "emirde", "bekliyor"): k0["durum"] = "iptal"; k0["neden"] = neden
-        for kd in isl["kd"][1:]:
-            if kd["durum"] in ("bekliyor", "hazir"): kd["durum"] = "iptal"
-        if bildir and k0["durum"] == "iptal":
-            self.gun_ozet("iptal")
-            self.bildir("iptal", f"✕ <b>İPTAL · {isl['sym']}</b> ({neden}) · alış emri silindi")
-        self.bitti_mi(isl)
+    def kurulum_iptal(self, kur, neden):
+        if kur["durum"] == "emirde":
+            self.emir_sil(kur, neden)                              # silinemezse döngüde tekrar denenir; dolduysa işlem açılır
+        elif kur["durum"] == "bekliyor":
+            self.kurulum_bitir(kur, "iptal", neden)
 
-    def bitti_mi(self, isl):
-        if all(k["durum"] in ("kapandi", "iptal", "atlandi") for k in isl["kd"]):
-            if not isl["bitti"]:
-                isl["bitti"] = True; isl["bitis"] = self.saat()
+    def kurulum_bitir(self, kur, durum, neden):
+        kur.update(durum=durum, neden=neden, bitis=self.saat())
+        kur.pop("cid", None)
+        self.gun_ozet("iptal" if durum == "iptal" else "atlanan")
+        self.bildir("iptal" if durum == "iptal" else "atla", f"{kur['sym']} ({neden})")
+        self.yerlestir()
 
-    # ---- ana döngü
-    def kademe_yonet(self, isl):
-        if isl["bitti"]: return
-        if self.saat() - self.fiyat_t > 60_000: self.fiyat_yenile()
-        sym = isl["sym"]; m = self.fiyat.get(sym)
-        k0 = isl["kd"][0]
-        if self.a.get("iptal_kurali", True) and m and k0["durum"] in ("hazir", "emirde") and m >= isl["iptal"]:
-            self.islem_iptal(isl, "iptal seviyesi")
-        sure = int(float(self.a["sure_gun"]) * GUN)
-        for kd in isl["kd"]:
-            if kd["durum"] == "hazir" and not isl["bitti"]:
-                if kd is not k0 and isl["ana_kapandi"]: kd["durum"] = "iptal"; continue
-                self.alis_koy(isl, kd)
-            elif kd["durum"] == "emirde" and kd.get("sil_bekliyor"):
-                self.emir_sil(isl, kd, kd.get("neden") or "")
-            elif kd["durum"] == "acik":
-                if self.saat() >= kd["giris_t"] + sure: self.piyasa_kapat(isl, kd, "sure")
-                elif not kd.get("tp_cid") and not kd.get("c_cid"): self.hedef_koy(isl, kd)
-        self.bitti_mi(isl)
+    def kaldirma_haberi(self, sym, kaynak):
+        """Kaldırma haberi gelen coinde bekleyen kurulumlar iptal edilir, yeni kurulum açılmaz."""
+        say = 0
+        for kur in self.aktif("bekliyor", "emirde"):
+            if kur["sym"] == sym: self.kurulum_iptal(kur, "kaldırma haberi"); say += 1
+        acik = sum(1 for k in self.aktif("acik") if k["sym"] == sym)
+        if say or acik:
+            self.bildir("uyari", f"📛 <b>{sym}</b> için kaldırma haberi ({kaynak}). Yeni işlem açılmayacak"
+                        + (f"; {say} bekleyen kurulum iptal" if say else "") + (f"; {acik} açık işlem kurala göre devam ediyor" if acik else "") + ".")
 
+    # ---- ana döngü (3 sn)
     def dongu(self):
         with self.kilit:
-            aktif = [i for i in self.d["islemler"].values() if not i["bitti"]]
-            if not aktif: self.temizle(); return
-            self.fiyat_yenile()
-            acik = self.b.acik_emirler()
-            for isl in aktif:
-                for kd in isl["kd"]:
-                    try: self.emir_esle(isl, kd, acik)
-                    except (BinanceHata, BaglantiHata) as e: log.warning("%s emir sorgusu: %s", isl["sym"], e)
-                try: self.kademe_yonet(isl)
-                except (BinanceHata, BaglantiHata) as e: log.warning("%s: %s", isl["sym"], e)
-            if self.saat() - getattr(self, "_esle_t", 0) >= 60_000:
-                self._esle_t = self.saat()
-                try: self.pozisyon_esle()
-                except (BinanceHata, BaglantiHata) as e: log.warning("pozisyon eşleme: %s", e)
+            aktif = self.aktif("emirde", "acik")
+            if aktif:
+                acik_emir = self.b.acik_emirler()
+                for kur in aktif:
+                    try: self.emir_esle(kur, acik_emir)
+                    except (BinanceHata, BaglantiHata) as e: log.warning("%s emir sorgusu: %s", kur["sym"], e)
+                for kur in self.aktif("emirde", "acik"):
+                    try: self.kurulum_yonet(kur)
+                    except (BinanceHata, BaglantiHata) as e: log.warning("%s: %s", kur["sym"], e)
+                if self.saat() - getattr(self, "_esle_t", 0) >= 60_000:
+                    self._esle_t = self.saat()
+                    try: self.pozisyon_esle()
+                    except (BinanceHata, BaglantiHata) as e: log.warning("pozisyon eşleme: %s", e)
+            try: self.yerlestir()
+            except (BinanceHata, BaglantiHata) as e: log.warning("yerleştirme: %s", e)
             self.temizle()
 
+    def kurulum_yonet(self, kur):
+        if kur["durum"] == "emirde":
+            if kur.get("sil_bekliyor"): self.emir_sil(kur, kur.get("neden") or "", geri=kur.get("geri", False))
+            elif kur.get("dolan") and self.saat() - kur.get("kismi_t", self.saat()) > 600_000:
+                m = self.fiyat(kur["sym"]) or 0
+                if m > kur["dip"] * 1.01: self.emir_sil(kur, "kısmi dolum")      # kalan iptal, dolan kısım işlem olur
+        elif kur["durum"] == "acik":
+            if self.saat() >= kur["giris_t"] + SURE: self.piyasa_kapat(kur, "sure")
+            elif not kur.get("tp_cid") and not kur.get("c_cid"): self.hedef_koy(kur)
+
+    def emir_esle(self, kur, acik):
+        sym = kur["sym"]
+        if kur["durum"] == "emirde":
+            o = acik.get(kur.get("cid"))
+            if o is None: self.emir_durumu(kur, self.b.sorgu(sym, kur["cid"]))
+            elif o.get("status") == "PARTIALLY_FILLED":
+                kur["dolan"] = float(o["executedQty"]); kur.setdefault("kismi_t", self.saat())
+        elif kur["durum"] == "acik":
+            if kur.get("tp_cid") and kur["tp_cid"] not in acik:
+                self.hedef_durumu(kur, self.b.sorgu(sym, kur["tp_cid"]))
+            if kur["durum"] == "acik" and kur.get("c_cid") and kur["c_cid"] not in acik:
+                o = self.b.sorgu(sym, kur["c_cid"])
+                if o.get("status") == "FILLED":
+                    self.kapandi(kur, kur.pop("c_sonuc", "sure"), float(o.get("avgPrice") or 0), int(o.get("updateTime") or self.saat()), taker=True)
+                elif o.get("status") in ("CANCELED", "EXPIRED", "REJECTED"): kur.pop("c_cid", None)
+
     def pozisyon_esle(self):
-        """Binance'te pozisyonu sıfır olan ama programda açık kademesi bulunan coinleri bulur (elle kapatılmış).
-        Yanlış alarm olmasın diye iki ardışık kontrolde (en az 1 dakika arayla) pozisyon yoksa ve son 3 dakikada
-        o coinde giriş olmadıysa kademeler 'elle kapandı' olarak takipten çıkarılır."""
+        """Binance'te pozisyonu sıfır olan ama programda açık işlemi bulunan coinleri bulur (elle kapatılmış).
+        Yanlış alarm olmasın diye iki ardışık kontrolde pozisyon yoksa ve son 3 dakikada giriş olmadıysa takipten çıkarır."""
         acik = {}
-        for isl in self.d["islemler"].values():
-            if isl["bitti"]: continue
-            for kd in isl["kd"]:
-                if kd["durum"] == "acik": acik.setdefault(isl["sym"], []).append((isl, kd))
+        for kur in self.aktif("acik"): acik.setdefault(kur["sym"], []).append(kur)
         bekle = self.d.setdefault("pozsuz", {})
         if not acik: bekle.clear(); return
         poz = self.hesap(taze=True)["pozisyonlar"]
@@ -683,86 +848,86 @@ class Motor:
             if sym not in acik or abs(poz.get(sym, 0)) > 0: del bekle[sym]
         for sym, liste in acik.items():
             if abs(poz.get(sym, 0)) > 0: continue
-            if any(self.saat() - max(kd.get("giris_t", 0), isl.get("olusma", 0)) < 180_000 for isl, kd in liste): continue
+            if any(self.saat() - k.get("giris_t", 0) < 180_000 for k in liste): continue
             if sym not in bekle: bekle[sym] = self.saat(); continue
             if self.saat() - bekle[sym] < 55_000: continue
             del bekle[sym]
-            m = self.fiyat.get(sym, 0); say = 0
-            for isl, kd in liste:
-                if kd.get("tp_cid"):
-                    try: self.hedef_durumu(isl, kd, self.b.iptal(sym, kd["tp_cid"]))
+            for kur in liste:
+                if kur.get("tp_cid"):
+                    try: self.hedef_durumu(kur, self.b.iptal(sym, kur["tp_cid"]))
                     except (BinanceHata, BaglantiHata) as e: log.warning("%s hedef emri silinemedi: %s", sym, e)
-                if kd["durum"] == "acik":
-                    self.kademe_kapandi(isl, kd, "elle", m, bildir=False); say += 1
-            if say:
-                self.bildir("elle", f"✋ <b>{sym}</b>: Binance'te pozisyon yok (elle kapatılmış). {say} kademe takipten çıkarıldı. "
-                                    f"Kurala göre hâlâ geçerliyse /gecmis yeniden ile tekrar girilebilir.")
-
-    def emir_esle(self, isl, kd, acik):
-        sym = isl["sym"]
-        if kd["durum"] == "emirde":
-            o = acik.get(kd["cid"])
-            if o is None: self.emir_durumu(isl, kd, self.b.sorgu(sym, kd["cid"]))
-            elif o.get("status") == "PARTIALLY_FILLED":
-                kd["dolan"] = float(o["executedQty"]); kd.setdefault("kismi_t", self.saat())
-                m = self.fiyat.get(sym, 0)
-                if m > kd["fiyat"] * 1.01 and self.saat() - kd["kismi_t"] > 600_000:
-                    self.emir_sil(isl, kd, "kısmi dolum")             # kalan iptal, dolan kısım pozisyon olur
-        elif kd["durum"] == "acik":
-            if kd.get("tp_cid") and kd["tp_cid"] not in acik:
-                self.hedef_durumu(isl, kd, self.b.sorgu(sym, kd["tp_cid"]))
-            if kd["durum"] == "acik" and kd.get("c_cid") and kd["c_cid"] not in acik:
-                o = self.b.sorgu(sym, kd["c_cid"])
-                if o.get("status") == "FILLED":
-                    self.kademe_kapandi(isl, kd, kd.pop("c_sonuc", "sure"), float(o.get("avgPrice") or 0), int(o.get("updateTime") or self.saat()), taker=True)
-                elif o.get("status") in ("CANCELED", "EXPIRED", "REJECTED"): kd.pop("c_cid", None)
+                if kur["durum"] == "acik": self.kapandi(kur, "elle", self.fiyat(sym) or 0, bildir=False)
+            self.bildir("elle", f"✋ <b>{sym}</b>: Binance'te pozisyon yok (elle kapatılmış). {len(liste)} işlem takipten çıkarıldı.")
 
     def temizle(self):
         an = self.saat()
-        for iid in [k for k, v in self.d["islemler"].items() if v["bitti"] and an - v.get("bitis", an) > 3 * GUN]:
-            gec = self.d.setdefault("gecmis", [])
-            v = self.d["islemler"].pop(iid)
-            gec.append({k: v[k] for k in ("sym", "t", "tutar")} | {"kz": sum(k.get("kz", 0) for k in v["kd"])})
-            del gec[:-500]
+        for kid in [k for k, v in self.d["kurulumlar"].items() if v["durum"] in ("kapandi", "iptal", "atlandi") and an - v.get("bitis", an) > 2 * GUN]:
+            v = self.d["kurulumlar"].pop(kid)
+            if v["durum"] == "kapandi":
+                gec = self.d["gecmis"]
+                gec.append({k: v.get(k) for k in ("sym", "t", "giris_t", "cikis_t", "sonuc", "kz")}); del gec[:-1000]
 
-    # ---- toplu işlemler
+    # ---- açılış ve toplu işlemler
+    def baslangic_esle(self):
+        """Program yeniden açılınca Binance'teki emirlerle durumu eşitler, kapalıyken geçen mumları bekleyen kurulumlara uygular."""
+        with self.kilit:
+            acik = self.b.acik_emirler()
+            for kur in self.aktif("emirde", "acik"):
+                try: self.emir_esle(kur, acik)
+                except (BinanceHata, BaglantiHata) as e: log.warning("eşleme %s: %s", kur["sym"], e)
+            for kur in self.aktif("bekliyor", "emirde"):
+                try:
+                    an = self.saat()
+                    while kur["durum"] in ("bekliyor", "emirde") and kur.get("son_mum", kur["t"]) + 2 * P1 <= an:
+                        k = [x for x in self.b.mumlar(kur["sym"], 1000, bas=kur.get("son_mum", kur["t"]) + P1) if x[0] + P1 <= an]
+                        if not k: break
+                        for m in k:
+                            self.mum_kurallari(kur, m)
+                            if kur["durum"] not in ("bekliyor", "emirde"): break
+                        if len(k) < 1000: break
+                except (BinanceHata, BaglantiHata) as e: log.warning("geçmiş mumlar %s: %s", kur["sym"], e)
+            bilinen = {kur.get(x) for kur in self.d["kurulumlar"].values() for x in ("cid", "tp_cid", "c_cid")}
+            yabanci = [c for c in acik if c not in bilinen and c.startswith("v2" + self.d["etiket"])]
+            return len(yabanci)
+
+    def durdur(self):
+        """Yeni kurulum açmayı durdurur; girişi olmamış kurulumları iptal eder. Açık işlemler kurala göre devam eder."""
+        with self.kilit:
+            self.d["yeni_sinyal"] = False
+            say = 0
+            for kur in self.aktif("bekliyor", "emirde"): self.kurulum_iptal(kur, "durduruldu"); say += 1
+            return say
+
     def hepsini_kapat(self):
         with self.kilit:
             self.d["yeni_sinyal"] = False
-            self.fiyat_yenile()
-            for isl in [i for i in self.d["islemler"].values() if not i["bitti"]]:
-                for kd in isl["kd"]:
-                    if kd["durum"] == "emirde": self.emir_sil(isl, kd, "kapat komutu")
-                    if kd["durum"] in ("bekliyor", "hazir"): kd["durum"] = "iptal"; kd["neden"] = "kapat komutu"
-                for kd in isl["kd"]:
-                    if kd["durum"] == "acik": self.piyasa_kapat(isl, kd, "kapat")
-                self.bitti_mi(isl)
-
-    def baslangic_esle(self):
-        """Program yeniden açılınca Binance'teki emirlerle durumu eşitler."""
-        with self.kilit:
-            self.fiyat_yenile()
-            acik = self.b.acik_emirler()
-            for isl in [i for i in self.d["islemler"].values() if not i["bitti"]]:
-                for kd in isl["kd"]:
-                    try: self.emir_esle(isl, kd, acik)
-                    except (BinanceHata, BaglantiHata) as e: log.warning("eşleme %s: %s", isl["sym"], e)
-            bilinen = {kd.get(x) for i in self.d["islemler"].values() for kd in i["kd"] for x in ("cid", "tp_cid", "c_cid")}
-            yabanci = [c for c in acik if c not in bilinen and c.startswith("tk" + self.d["etiket"])]
-            return len(yabanci)
+            for kur in self.aktif("bekliyor", "emirde"): self.kurulum_iptal(kur, "kapat komutu")
+            for kur in self.aktif("acik"): self.piyasa_kapat(kur, "kapat")
 
 # ------------------------------------------------------------------ uygulama (Telegram + döngüler)
 class Uygulama:
+    TOPLU = ("sinyal", "iptal", "atla")
+
     def __init__(self):
         self.a = ayarlari_oku()
         self.durum = {"chat_id": str(self.a.get("telegram_chat_id") or ""), "tg_offset": 0, "sessiz": False}
         if os.path.exists(DURUM_DOSYA):
             with open(DURUM_DOSYA, encoding="utf-8") as f: self.durum.update(json.load(f))
+        else:
+            eski = os.path.join(KLASOR, "durum.json")                       # 1.x'ten Telegram sohbetini taşı
+            if os.path.exists(eski):
+                try:
+                    with open(eski, encoding="utf-8") as f: e = json.load(f)
+                    self.durum.update(chat_id=e.get("chat_id", ""), tg_offset=e.get("tg_offset", 0))
+                except Exception: pass
         if self.a.get("telegram_chat_id"): self.durum["chat_id"] = str(self.a["telegram_chat_id"])
         self.b = Borsa(self.a["binance_api_key"], self.a["binance_api_secret"], self.a["api_adresi"])
-        self.m = Motor(self.b, self.a, self.durum, self.bildir)
+        self.p = Piyasa(self.b, self.a["ws_adresi"])
+        self.m = Motor(self.b, self.p, self.a, self.durum, self.bildir)
+        self.d_ = Duyurular()
         self.tg = requests.Session()
-        self.son_hata = 0
+        self.son_hata = 0; self.toplu = []; self.toplu_kilit = threading.Lock()
+        if self.a.pop("_gecis", False): self.ayar_kaydet()
 
     def kaydet(self):
         with self.m.kilit: kaydet_json(DURUM_DOSYA, self.durum)
@@ -792,9 +957,21 @@ class Uygulama:
                 log.warning("Telegram: %s", e); time.sleep(2)
 
     def bildir(self, tur, metin):
-        log.info(metin.replace("\n", " | ").replace("<b>", "").replace("</b>", ""))
-        if self.durum.get("sessiz") and tur in ("sinyal", "iptal", "atla"): return
+        log.info("[%s] %s", tur, metin.replace("\n", " | ").replace("<b>", "").replace("</b>", ""))
+        if tur in self.TOPLU:                                   # sinyal/iptal/atlama: dakikada bir toplu mesaj
+            with self.toplu_kilit: self.toplu.append((tur, metin))
+            return
         self.gonder(metin)
+
+    def toplu_gonder(self):
+        with self.toplu_kilit: liste, self.toplu = self.toplu, []
+        if not liste or self.durum.get("sessiz"): return
+        baslik = {"sinyal": "🟡 <b>Yeni kurulum</b>", "iptal": "✕ <b>İptal</b>", "atla": "⚪ <b>Atlandı</b>"}
+        parca = []
+        for tur in ("sinyal", "iptal", "atla"):
+            x = [m for t, m in liste if t == tur]
+            if x: parca.append(f"{baslik[tur]} ({len(x)})\n" + "\n".join(x[:25]) + (f"\n… ve {len(x) - 25} tane daha" if len(x) > 25 else ""))
+        self.gonder("\n\n".join(parca))
 
     def telegram_dinle(self):
         url = f"https://api.telegram.org/bot{self.a['telegram_token']}"
@@ -822,60 +999,48 @@ class Uygulama:
     def komut(self, metin):
         p = metin.split(); k = p[0].split("@")[0].lower(); arg = p[1:]
         if k in ("/start", "/yardim", "/help"):
-            self.gonder("<b>Komutlar</b>\n/durum – bakiye, açık pozisyon, sınır, bugünün özeti\n/pozisyonlar – açık işlemler\n"
-                        "/ayarlar – tüm ayarlar\n/ayar &lt;ad&gt; &lt;değer&gt; – ayar değiştir (örn. /ayar tutar 50)\n"
-                        "/baslat – yeni sinyallerle işlem açmaya başla\n/durdur – yeni işlem açma (açıklar devam eder)\n"
+            self.gonder("<b>Komutlar</b>\n/durum – bakiye, açık işlemler, bugünün özeti\n/pozisyonlar – açık işlemler ve bekleyen kurulumlar\n"
+                        "/ayarlar – tüm ayarlar\n/ayar &lt;ad&gt; &lt;değer&gt; – ayar değiştir (örn. /ayar tutar 100)\n"
+                        "/baslat – yeni sinyallerle işlem açmaya başla\n/durdur – yeni işlem açma, bekleyen alışları sil (açıklar devam eder)\n"
                         "/kapat EVET – tüm emirleri sil, tüm pozisyonları piyasadan kapat\n"
-                        "/gecmis – son 7 günün girişi bekleyen ve zarardaki sinyallerini ekle\n"
-                        "/gecmis yeniden – aynısı, elle kapattığın işlemler de dahil\n"
-                        "/sessiz – sadece giriş ve kapanışları bildir\n/ac – tüm bildirimleri aç\n/guncelle – programı GitHub'dan güncelle")
+                        "/sessiz – sadece giriş, kapanış ve uyarıları bildir\n/ac – tüm bildirimleri aç\n/guncelle – programı GitHub'dan güncelle")
         elif k == "/durum": self.gonder(self.durum_metni())
         elif k == "/pozisyonlar": self.gonder(self.pozisyon_metni())
         elif k == "/ayarlar": self.gonder(self.ayar_metni())
         elif k == "/ayar": self.gonder(self.ayar_degistir(arg))
         elif k == "/baslat":
             with self.m.kilit: self.durum["yeni_sinyal"] = True
-            self.gonder("▶️ Yeni sinyallerde işlem açılacak.\n" + self.kisa_ayar() + "\nSon 7 günün sinyalleri de kontrol ediliyor (1–2 dakika)…")
-            self.gecmis_baslat()
-        elif k == "/gecmis":
-            yeniden = bool(arg) and arg[0].lower() == "yeniden"
-            if not self.durum.get("yeni_sinyal"): self.gonder("Önce /baslat yaz; geçmiş sinyaller sadece işlem açıkken eklenir.")
-            else:
-                self.gonder("Son 7 günün sinyalleri kontrol ediliyor" + (" (elle kapattıkların dahil)" if yeniden else "") + " (1–2 dakika)…")
-                self.gecmis_baslat(yeniden=yeniden)
+            self.gonder("▶️ Yeni sinyallerde işlem açılacak.\n" + self.kisa_ayar())
         elif k == "/durdur":
-            with self.m.kilit: self.durum["yeni_sinyal"] = False
-            self.gonder("⏸ Yeni işlem açılmayacak. Açık işlemler ve emirler kurallara göre devam ediyor.")
+            say = self.m.durdur(); self.kaydet()
+            self.gonder(f"⏸ Yeni işlem açılmayacak. {say} bekleyen kurulum iptal edildi. Açık işlemler kurala göre devam ediyor.")
         elif k == "/kapat":
             if arg and arg[0].upper() == "EVET":
                 self.gonder("⛔ Tüm emirler siliniyor, pozisyonlar kapatılıyor…")
                 self.m.hepsini_kapat(); self.kaydet()
                 self.gonder("⛔ Bitti. Yeni işlem açma durduruldu. /durum ile kontrol et, /baslat ile yeniden başlat.")
             else: self.gonder("Emin misin? Tüm emirleri silip bütün işlem pozisyonlarını piyasa fiyatından kapatmak için:\n<b>/kapat EVET</b>")
-        elif k == "/sessiz": self.durum["sessiz"] = True; self.gonder("🔕 Sinyal ve iptal bildirimleri kapalı. Giriş ve kapanışlar gelmeye devam eder.")
+        elif k == "/sessiz": self.durum["sessiz"] = True; self.gonder("🔕 Kurulum ve iptal bildirimleri kapalı. Giriş, kapanış ve uyarılar gelmeye devam eder.")
         elif k == "/ac": self.durum["sessiz"] = False; self.gonder("🔔 Tüm bildirimler açık.")
         elif k == "/guncelle": self.guncelle()
 
     def kisa_ayar(self):
         a = self.a
-        tutar = f"bakiye ÷ {nf(float(a['bakiye_bolen']), 0)}" if a.get("tutar_oto") else f"{nf(float(a['sinyal_tutari']))} $"
-        return (f"Sinyal tutarı {tutar} · {a['kaldirac']}x {'cross' if a['marj_tipi'] == 'CROSSED' else 'izole'} · "
-                f"sınır {nf(float(a['pozisyon_siniri_kat']), 1)}× bakiye")
+        tutar = f"bakiye ÷ {nf(float(a['bakiye_bolen']), 0)}" if a.get("tutar_oto") else f"{nf(float(a['islem_tutari']))} $"
+        return (f"İşlem başı {tutar} pozisyon · {a['kaldirac']}x {'cross' if a['marj_tipi'] == 'CROSSED' else 'izole'} · "
+                f"en fazla {a['en_fazla_islem']} işlem")
 
     def ayar_metni(self):
-        a = self.a
         return (f"<b>Ayarlar</b> (sürüm {SURUM})\n" + self.kisa_ayar() + "\n"
-                f"Kademeler: " + " · ".join(f"%{nf(p, 0)} → " + ("dipte" if s == 0 else f"dip −%{nf(s, 0)}") for s, p in a["kademeler"]) + "\n"
-                f"Süre sınırı {nf(float(a['sure_gun']), 0)} gün · eşik %{nf(float(a['esik_yuzde']), 1)} · tepe {a['tepe_sayisi']} · "
-                f"iptal kuralı {'açık' if a['iptal_kurali'] else 'kapalı'}\n"
+                f"Kural: 1 dk V mumu ≥%{nf(ESIK, 0)} · hacim &lt; {nf(HACIM_SINIRI / 1e6, 0)} M$ · 24 sa yükseliş &lt; %{nf(YUKSELIS_SINIRI, 0)} · "
+                f"kaldırma haberi filtresi · dibe %{nf(YAKIN, 1)} yaklaşıp dönerse iptal · çıkış hedef ya da 24 saat\n"
                 f"Yeni işlem: {'AÇIK' if self.durum.get('yeni_sinyal') else 'DURDURULDU'}\n\n"
                 "<b>Değiştirmek için</b> /ayar &lt;ad&gt; &lt;değer&gt;\n" +
                 "\n".join(f"• {k}: {v}" for k, v in AYAR_ACIKLAMA.items()))
 
     def ayar_degistir(self, arg):
         if len(arg) < 2: return "Kullanım: /ayar &lt;ad&gt; &lt;değer&gt;\n" + "\n".join(f"• {k}: {v}" for k, v in AYAR_ACIKLAMA.items())
-        ad, ham = arg[0].lower(), "".join(arg[1:])
-        deger = ham.replace(",", ".")
+        ad, deger = arg[0].lower(), "".join(arg[1:]).replace(",", ".")
         a = self.a
         try:
             with self.m.kilit:
@@ -883,8 +1048,8 @@ class Uygulama:
                     if deger.lower() == "oto": a["tutar_oto"] = True
                     else:
                         v = float(deger)
-                        if not 5 <= v <= 100000: return "Tutar 5 ile 100.000 $ arasında olmalı."
-                        a["sinyal_tutari"] = v; a["tutar_oto"] = False
+                        if not 6 <= v <= 100000: return "Tutar 6 ile 100.000 $ arasında olmalı."
+                        a["islem_tutari"] = v; a["tutar_oto"] = False
                 elif ad == "bolen":
                     v = float(deger)
                     if not 2 <= v <= 1000: return "Bölen 2 ile 1000 arasında olmalı."
@@ -898,38 +1063,15 @@ class Uygulama:
                     elif deger.lower() in ("izole", "isolated"): a["marj_tipi"] = "ISOLATED"
                     else: return "marj: cross ya da izole"
                     self.durum["ayarli"] = {}
-                elif ad == "sinir":
-                    v = float(deger)
-                    if not 0.1 <= v <= 50: return "Sınır 0,1 ile 50 kat arasında olmalı."
-                    a["pozisyon_siniri_kat"] = v
-                elif ad == "kademe":
-                    kd = []
-                    for parca in ham.replace(" ", "").split(","):
-                        s, pp = parca.split(":"); kd.append([float(s), float(pp)])
-                    kd = [[int(s) if s == int(s) else s, int(pp) if pp == int(pp) else pp] for s, pp in kd]
-                    if not kd or kd[0][0] != 0: return "İlk kademe 0 (dip) olmalı. Örnek: /ayar kademe 0:20,20:60,30:20"
-                    if any(kd[i][0] >= kd[i + 1][0] for i in range(len(kd) - 1)) or kd[-1][0] >= 90: return "Seviyeler artan sırada ve %90'dan küçük olmalı."
-                    if abs(sum(x[1] for x in kd) - 100) > 0.01 or any(x[1] <= 0 for x in kd): return "Paylar pozitif ve toplamı 100 olmalı."
-                    a["kademeler"] = kd
-                elif ad == "sure":
-                    v = float(deger)
-                    if not 0.5 <= v <= 60: return "Süre 0,5 ile 60 gün arasında olmalı."
-                    a["sure_gun"] = v
-                elif ad == "esik":
-                    v = float(deger)
-                    if not 1 <= v <= 50: return "Eşik %1 ile %50 arasında olmalı."
-                    a["esik_yuzde"] = v
-                elif ad == "tepe":
+                elif ad == "maks":
                     v = int(float(deger))
-                    if not 1 <= v <= 10: return "Tepe sayısı 1 ile 10 arasında olmalı."
-                    a["tepe_sayisi"] = v
-                elif ad == "iptal":
-                    a["iptal_kurali"] = deger.lower() in ("ac", "aç", "acik", "açık", "1", "evet")
+                    if not 1 <= v <= 50: return "En fazla işlem 1 ile 50 arasında olmalı."
+                    a["en_fazla_islem"] = v
                 else:
                     return "Bilinmeyen ayar. /ayarlar ile listeyi görebilirsin."
                 self.ayar_kaydet()
         except (ValueError, IndexError):
-            return "Değer anlaşılamadı. Örnek: /ayar tutar 50 · /ayar kademe 0:20,20:60,30:20"
+            return "Değer anlaşılamadı. Örnek: /ayar tutar 100 · /ayar kaldirac 10 · /ayar maks 10"
         not_ = "\nKaldıraç ve marj tipi her coinde bir sonraki yeni emirde uygulanır; açık pozisyonu olan coinde Binance değiştirmeye izin vermeyebilir." if ad in ("kaldirac", "marj") else ""
         return "✅ Kaydedildi. Yeni işlemlerde geçerli.\n" + self.kisa_ayar() + not_
 
@@ -937,58 +1079,35 @@ class Uygulama:
         try: h = self.m.hesap(taze=True)
         except Exception as e: return f"⚠️ Binance hesabı okunamadı: {e}"
         with self.m.kilit:
-            aktif = [i for i in self.durum["islemler"].values() if not i["bitti"]]
-            acik_kd = sum(1 for i in aktif for k in i["kd"] if k["durum"] == "acik")
-            bek = self.m.bekleyen_alis()
+            acik = self.m.aktif("acik"); emirde = self.m.aktif("emirde"); bekliyor = self.m.aktif("bekliyor")
             g = datetime.now(TR).strftime("%Y-%m-%d"); o = self.durum["ozet"].get(g, {})
-            sinir = float(self.a["pozisyon_siniri_kat"]) * h["cuzdan"]
-            son = self.durum.get("son_tarama", 0)
+        ws = self.p.bagli_sayi(); son = self.p.son_kapanis
         return (f"<b>Durum</b> · {'▶️ işlem açıyor' if self.durum.get('yeni_sinyal') else '⏸ yeni işlem kapalı'}\n"
-                f"Cüzdan {nf(h['cuzdan'])} $ · açık K/Z {'+' if h['pnl'] >= 0 else ''}{nf(h['pnl'])} $ · kullanılabilir {nf(h['kullanilabilir'])} $\n"
-                f"Açık pozisyon {nf(h['nominal'], 0)} $ + bekleyen alış {nf(bek, 0)} $ / sınır {nf(sinir, 0)} $\n"
-                f"Takipte {len(aktif)} işlem · {acik_kd} açık kademe\n"
-                f"Bugün: {o.get('sinyal', 0)} sinyal · {o.get('giris', 0)} giriş · {o.get('hedef', 0)} hedef · {o.get('kapanan', 0)} kapanış · "
-                f"{'+' if o.get('kz', 0) >= 0 else ''}{nf(o.get('kz', 0))} $\n"
-                f"Son tarama {tarih_saat(son) if son else '—'} · {self.kisa_ayar()}")
+                f"Cüzdan {nf(h['cuzdan'])} $ · açık K/Z {isaret(h['pnl'])} $ · kullanılabilir {nf(h['kullanilabilir'])} $\n"
+                f"Açık işlem {len(acik)}/{self.m.maks()} · alış emrinde {len(emirde)} · sırada {len(bekliyor)} · pozisyon {nf(h['nominal'], 0)} $\n"
+                f"Bugün: {o.get('sinyal', 0)} V mumu · {o.get('kurulum', 0)} kurulum · {o.get('giris', 0)} giriş · {o.get('hedef', 0)} hedef · "
+                f"{o.get('kapanan', 0)} kapanış · {isaret(o.get('kz', 0))} $\n"
+                f"Piyasa bağlantısı {ws}/{len(self.p.istemciler)} · {len(self.p.hazir)} coin · son mum "
+                f"{datetime.fromtimestamp(son, TR).strftime('%H:%M:%S') if son else '—'}\n" + self.kisa_ayar())
 
     def pozisyon_metni(self):
         with self.m.kilit:
-            aktif = sorted([i for i in self.durum["islemler"].values() if not i["bitti"]], key=lambda x: x["t"])
-            if not aktif: return "Takipte işlem yok."
+            acik = sorted(self.m.aktif("acik"), key=lambda x: x["giris_t"])
+            bek = sorted(self.m.aktif("emirde", "bekliyor"), key=lambda x: x["t"])
+            if not acik and not bek: return "Açık işlem ya da bekleyen kurulum yok."
             satir = []
-            for i in aktif[:40]:
-                m = self.m.fiyat.get(i["sym"])
-                parca = []
-                for k in i["kd"]:
-                    if k["durum"] == "acik":
-                        kz = (m - k["giris_fiyat"]) / k["giris_fiyat"] * 100 if m else 0
-                        parca.append(f"%{k['sv']} açık {'+' if kz >= 0 else ''}{nf(kz, 1)}%")
-                    elif k["durum"] in ("emirde", "hazir"): parca.append(f"%{k['sv']} alış bekliyor")
-                satir.append(f"<b>{i['sym']}</b> {tarih_saat(i['t'])} · hedef {fiyat_yaz(i['hedef'])}\n   " + " · ".join(parca or ["—"]))
-            if len(aktif) > 40: satir.append(f"… ve {len(aktif) - 40} işlem daha")
-            return "<b>Takipteki işlemler</b>\n" + "\n".join(satir)
-
-    def gecmis_baslat(self, yeniden=False):
-        with self.m.kilit:
-            if getattr(self, "_gecmis_calisiyor", False):            # çalışan kontrol bitince sıradaki çalışır
-                once = getattr(self, "_gecmis_sira", False)
-                self._gecmis_sira = True if (once is True or yeniden) else "normal"
-                self.gonder("⏳ Bir kontrol zaten çalışıyor; bitince senin isteğin de çalıştırılacak."); return
-            self._gecmis_calisiyor = True
-        def is_():
-            try:
-                say = self.m.gecmis_tara(yeniden=yeniden); self.kaydet()
-                self.gonder(f"🔎 <b>Son 7 gün kontrol edildi</b>{' (elle kapatılanlar dahil)' if yeniden else ''}\nGirişi bekleyen {say['bekleyen']} sinyale emir kondu · "
-                            f"zararda olan {say['zararda']} işleme katılındı\nAtlanan: {say['karda']} kârda açık · "
-                            f"{say['iptal']} iptal · {say['biten']} bitmiş")
-            except Exception as e:
-                log.exception("geçmiş tarama"); self.gonder(f"⚠️ Geçmiş tarama yapılamadı: {e}")
-            finally:
-                with self.m.kilit:
-                    self._gecmis_calisiyor = False
-                    sira = getattr(self, "_gecmis_sira", False); self._gecmis_sira = False
-                if sira: self.gecmis_baslat(yeniden=(sira is True))
-        threading.Thread(target=is_, daemon=True).start()
+            if acik: satir.append(f"<b>Açık işlemler ({len(acik)}/{self.m.maks()})</b>")
+            for k in acik:
+                m = self.m.fiyat(k["sym"]); kz = (m / k["giris_fiyat"] - 1) * 100 if m else 0
+                satir.append(f"<b>{k['sym']}</b> {fiyat_yaz(k['giris_fiyat'])} → {fiyat_yaz(k['hedef'])} · şimdi {isaret(kz, 1)}% · "
+                             f"süre sonu {tarih_saat(k['giris_t'] + SURE)}")
+            if bek: satir.append(f"\n<b>Bekleyen kurulumlar ({len(bek)})</b>")
+            for k in bek[:30]:
+                m = self.m.fiyat(k["sym"]); uz = (m / k["dip"] - 1) * 100 if m else 0
+                satir.append(f"{k['sym']} {tarih_saat(k['t'])} · dip {fiyat_yaz(k['dip'])} (%{nf(uz, 1)} uzakta) · "
+                             f"{'emirde' if k['durum'] == 'emirde' else 'sırada'}")
+            if len(bek) > 30: satir.append(f"… ve {len(bek) - 30} tane daha")
+            return "\n".join(satir)
 
     def guncelle(self):
         try:
@@ -1005,27 +1124,66 @@ class Uygulama:
         os._exit(3)                                                   # systemd yeniden başlatır
 
     # ---- döngüler
-    def tarama_dongusu(self):
+    def mum_isle(self):
+        """Kapanan mumları sırayla işler."""
+        while True:
+            sym, t = self.p.kuyruk.get()
+            try: self.m.mum_kapandi(sym, t)
+            except (BinanceHata, BaglantiHata) as e: log.warning("%s mum işleme: %s", sym, e)
+            except Exception as e: log.exception("mum işleme hatası"); self.hata_uyar(e)
+
+    def yan_isler(self):
+        """24 saatlik fiyatlar, coin listesi, kaldırma duyuruları, bağlantı sağlığı, toplu bildirim, günlük rapor."""
+        son_sem = time.time(); son_duyuru = 0; son_toplu = time.time()
         while True:
             try:
-                an = self.b.sunucu_ms(); sonraki = an - an % P15 + P15 + 4000
-                time.sleep(max(1, (sonraki - an) / 1000))
-                if time.time() - getattr(self, "_sem_t", 0) > 3600:
-                    self.m.semboller_yenile(); self._sem_t = time.time()
-                n, hata = self.m.tara()
-                log.info("tarama: %d coin, %d hata", n, hata)
-                self.kaydet()
-                self.gunluk_rapor()
+                self.m.acilis_yenile()
+                if time.time() - son_sem > 3600:
+                    son_sem = time.time()
+                    with self.m.kilit: f = self.m.semboller_yenile()
+                    self.p.yenile([s for s in f if s not in self.a.get("haric", [])])
+                if time.time() - son_duyuru > 120:
+                    son_duyuru = time.time(); self.duyuru_tara()
+                if time.time() - son_toplu > 60:
+                    son_toplu = time.time(); self.toplu_gonder(); self.saglik(); self.gunluk_rapor(); self.kaydet()
             except Exception as e:
-                log.exception("tarama hatası: %s", e); self.hata_uyar(e); time.sleep(20)
+                log.warning("yan işler: %s", e)
+            time.sleep(5)
+
+    def duyuru_tara(self, sayfa=1):
+        makaleler = []
+        for s in range(1, sayfa + 1):
+            try: makaleler += self.d_.liste(s, 20)
+            except Exception as e: log.warning("duyurular alınamadı: %s", e); return
+        gorulen = set(self.durum["delist_kod"])
+        for a in makaleler:
+            kod = a.get("code")
+            if not kod or kod in gorulen: continue
+            semb = duyuru_sembolleri(a.get("title", ""), lambda: self.d_.detay(kod), self.m.filtre)
+            with self.m.kilit:
+                self.durum["delist_kod"].append(kod); gorulen.add(kod)
+                for s in semb:
+                    if s not in self.durum["delist"]:
+                        self.durum["delist"][s] = int(a.get("releaseDate") or self.m.saat())
+                        self.m.kaldirma_haberi(s, "Binance duyurusu")
+        del self.durum["delist_kod"][:-500]
+
+    def saglik(self):
+        if not self.p.istemciler: return
+        if self.p.son_kapanis and time.time() - self.p.son_kapanis > 180:
+            if time.time() - getattr(self, "_saglik_t", 0) > 1800:
+                self._saglik_t = time.time()
+                self.gonder("⚠️ 3 dakikadır piyasa verisi (kapanan mum) gelmiyor. Bağlantılar yeniden kuruluyor.")
+            for w in self.p.istemciler: w.kapat()
 
     def gunluk_rapor(self):
         an = datetime.now(TR)
         if an.hour != 3 or self.durum.get("rapor_gun") == an.strftime("%Y-%m-%d"): return
         self.durum["rapor_gun"] = an.strftime("%Y-%m-%d")
         dun = (an - timedelta(days=1)).strftime("%Y-%m-%d"); o = self.durum["ozet"].get(dun, {})
-        self.gonder(f"<b>Günlük özet · {dun}</b>\n{o.get('sinyal', 0)} sinyal · {o.get('giris', 0)} giriş · {o.get('hedef', 0)} hedef · "
-                    f"{o.get('kapanan', 0)} kapanış\nGerçekleşen K/Z {'+' if o.get('kz', 0) >= 0 else ''}{nf(o.get('kz', 0))} $ (tahmini, komisyon dahil)\n\n" + self.durum_metni())
+        self.gonder(f"<b>Günlük özet · {dun}</b>\n{o.get('sinyal', 0)} V mumu · {o.get('kurulum', 0)} kurulum · {o.get('giris', 0)} giriş · "
+                    f"{o.get('hedef', 0)} hedef · {o.get('kapanan', 0)} kapanış\nGerçekleşen K/Z {isaret(o.get('kz', 0))} $ (tahmini, komisyon dahil)\n\n"
+                    + self.durum_metni())
 
     def hata_uyar(self, e):
         if time.time() - self.son_hata > 1800:
@@ -1041,28 +1199,30 @@ class Uygulama:
                 time.sleep(300)
         while True:
             try:
-                self.m.semboller_yenile(); self._sem_t = time.time()
+                with self.m.kilit: f = self.m.semboller_yenile()
                 yabanci = self.m.baslangic_esle(); self.kaydet()
                 h = self.m.hesap(taze=True); break
             except (BinanceHata, BaglantiHata) as e:
                 log.warning("açılış: %s", e)
                 self.gonder(f"⚠️ Binance'e bağlanılamadı: {e}\nAPI anahtarı, IP kısıtlaması ve vadeli işlem iznini kontrol et. 2 dakika sonra tekrar denenecek.")
                 time.sleep(120)
+        self.duyuru_tara(sayfa=3)
+        self.p.baslat([s for s in f if s not in self.a.get("haric", [])])
         threading.Thread(target=self.telegram_dinle, daemon=True).start()
-        threading.Thread(target=self.tarama_dongusu, daemon=True).start()
-        if self.durum.get("yeni_sinyal"): self.gecmis_baslat()            # kapalıyken kaçan sinyaller
-        self.gonder(f"🤖 <b>İşlem programı açıldı</b> (sürüm {SURUM})\nCüzdan {nf(h['cuzdan'])} $ · {len(self.m.filtre)} coin taranıyor\n"
+        threading.Thread(target=self.mum_isle, daemon=True).start()
+        threading.Thread(target=self.yan_isler, daemon=True).start()
+        self.gonder(f"🤖 <b>İşlem programı açıldı</b> (sürüm {SURUM} · 1 dk V mumu)\nCüzdan {nf(h['cuzdan'])} $ · {len(self.m.filtre)} coin izleniyor\n"
                     f"{'▶️ Yeni sinyallerde işlem açılıyor.' if self.durum.get('yeni_sinyal') else '⏸ Yeni işlem kapalı. Başlatmak için /baslat yaz.'}\n"
                     + self.kisa_ayar() + (f"\n⚠️ Takipte olmayan {yabanci} açık emir var." if yabanci else ""))
         sayac = 0
         while True:
             try:
                 self.m.dongu(); sayac += 1
-                if sayac % 6 == 0: self.kaydet()
-                if sayac % 720 == 0: self.b.zaman_esitle()
+                if sayac % 10 == 0: self.kaydet()
+                if sayac % 1200 == 0: self.b.zaman_esitle()
             except Exception as e:
                 log.exception("döngü hatası: %s", e); self.hata_uyar(e); time.sleep(10)
-            time.sleep(5)
+            time.sleep(3)
 
 # ------------------------------------------------------------------ kurulum
 def kur():
@@ -1103,7 +1263,7 @@ def kur():
         except Exception as e:
             print("   (izin kontrolü yapılamadı:", e, ")")
         break
-    a.update(telegram_token=tok, binance_api_key=key, binance_api_secret=sec)
+    a.update(telegram_token=tok, binance_api_key=key, binance_api_secret=sec, surum=2)
     kaydet_json(AYAR_DOSYA, a)
     os.chmod(AYAR_DOSYA, 0o600)
     print("\nKaydedildi. Program çalışınca Telegram'da botunuza /start yazın.")

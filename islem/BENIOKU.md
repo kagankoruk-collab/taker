@@ -1,48 +1,47 @@
-# V mumu işlem programı
+# V mumu işlem programı (sürüm 2 · 1 dakika)
 
-Binance USDT-M vadelilerde 15 dakikalık V mumu kuralıyla **gerçek emir** açan program. Telegram'dan yönetilir.
+Binance USDT-M vadelilerde **1 dakikalık V mumu** kuralıyla **gerçek emir** açan program. Telegram'dan yönetilir. Piyasa verisi Binance websocket'inden anlık gelir; ek paket gerekmez.
 
 ## Ne yapar
 | Adım | Ne olur |
 |---|---|
-| 🟡 Sinyal | 15 dk mum kapanınca tüm kripto coinlerde V mumu aranır (dip, son 10 mumun en düşüğü olmalı). Bulununca dibe %20'lik limit alış konur. |
-| 🟢 Giriş | Alış dolunca V kapanışına hedef satış (sadece azaltma) konur; bir sonraki kademe kurulur. |
-| Kademeler | %20 dipte → dolunca %60 dibin %20 altında → dolunca %20 dibin %30 altında. |
-| ✅ Hedef | Her kademe V mumunun kapanışında kâr alır. |
-| ⏱ Süre | Bir kademe girişinden 7 gün sonra hedefe varmadıysa piyasa fiyatından kapanır. |
-| ✕ İptal | Giriş olmadan fiyat V tepesi + mum boyuna çıkarsa alış emri silinir. İlk kademe kapanınca dolmamış derin emirler silinir. |
+| 🟡 Sinyal | Her 1 dk mum kapanınca tüm kripto coinlerde V mumu aranır: mum içi hareket ≥ %2, kapanış önceki 2 mumun tepesinin üstünde, dip son 10 mumun en düşüğü. |
+| Filtre | V mumu hacmi 1 milyon $'ın altında · coin son 24 saatte %18'den az yükselmiş · Binance'te spot ya da vadeli kaldırma (delist) duyurusu yok. |
+| 🟢 Giriş | Dibe tek limit alış konur (işlem başı tutar). Dolunca V kapanışına hedef satış (sadece azaltma) konur. |
+| ✕ İptal | Giriş olmadan fiyat V tepesi + mum boyuna çıkarsa ya da dibe %0,2 yaklaşıp değmeden hedefe çıkarsa alış emri silinir. |
+| ✅ Hedef | V mumunun kapanışında kâr alır. |
+| ⏱ Süre | Girişten 24 saat sonra hedefe varmadıysa piyasa fiyatından kapanır. |
+| 🔟 Sınır | Aynı anda en fazla 10 açık işlem. 10 dolunca dolmamış alış emirleri silinir, yer açılınca geri konur. 10 doluyken dibe değen kurulum atlanır. Aynı anda birkaç emir dolup 10 aşılırsa en son açılan fazla işlem hemen kapatılır. |
 
-Program dakikada bir Binance'teki pozisyonlarla karşılaştırma yapar; elle kapattığın pozisyonları fark edip takipten çıkarır ve bildirir.
+Kaldırma duyuruları 2 dakikada bir Binance duyurularından ve saatte bir vadeli sözleşme listesinden kontrol edilir. Duyuru gelen coinde bekleyen kurulumlar iptal edilir, yeni işlem açılmaz; açık işlem kurala göre devam eder.
 
-Binance çoğu coinde fiyatın %15'inden uzak limit emri kabul etmediği için derin alışlar ve hedef satışlar fiyat yaklaşınca konur. Program fiyatları 5 saniyede bir izler.
+Program Binance'teki pozisyonlarla dakikada bir karşılaştırma yapar; elle kapattığın pozisyonları fark edip takipten çıkarır ve bildirir.
 
 ## Telegram komutları
-- `/durum` bakiye, açık pozisyon, sınır kullanımı, bugünün özeti
-- `/pozisyonlar` takipteki işlemler
+- `/durum` bakiye, açık işlem sayısı, bekleyen kurulumlar, bugünün özeti, piyasa bağlantısı
+- `/pozisyonlar` açık işlemler ve bekleyen kurulumlar
 - `/ayarlar` tüm ayarlar
 - `/ayar <ad> <değer>` ayar değiştir
-  - `/ayar tutar 50` sinyal başına toplam 50 $ · `/ayar tutar oto` bakiye ÷ bölen
-  - `/ayar bolen 40`
+  - `/ayar tutar 100` işlem başı 100 $ pozisyon · `/ayar tutar oto` bakiye ÷ bölen
+  - `/ayar bolen 20`
   - `/ayar kaldirac 10`
   - `/ayar marj cross` ya da `/ayar marj izole`
-  - `/ayar sinir 1.5` açık pozisyon + bekleyen alışlar en fazla cüzdan bakiyesinin 1,5 katı
-  - `/ayar kademe 0:20,20:60,30:20` seviye:pay
-  - `/ayar sure 7` gün
-  - `/ayar esik 5` · `/ayar tepe 2` · `/ayar iptal ac`
-- `/baslat` yeni sinyallerde işlem açmaya başla (ilk açılışta kapalıdır). Başlarken son 7 günün sinyallerini de kurallara göre oynatır: girişi bekleyenlere dip emri koyar, kurallara göre açık olması gereken ve fiyatı dibin altında olanlara hemen katılır (süreler asıl girişten sayılır). Kârdaki açık işlemlere girmez.
-- `/gecmis` aynı geçmiş kontrolünü elle çalıştırır (program kapalı kaldıysa kaçan sinyaller için; açılışta da kendiliğinden çalışır). Elle kapattığın işlemlere tekrar girmez.
-- `/gecmis yeniden` aynısı, elle kapattığın (Binance'ten, /kapat ile ya da emri silerek) ve kurala göre hâlâ geçerli olan işlemlere de yeniden girer
-- `/durdur` yeni işlem açma; açık işlemler kurallara göre devam eder
+  - `/ayar maks 10` aynı anda en fazla açık işlem
+- `/baslat` yeni sinyallerde işlem açmaya başla (ilk açılışta kapalıdır)
+- `/durdur` yeni işlem açma, bekleyen alış emirlerini sil; açık işlemler kurala göre devam eder
 - `/kapat EVET` tüm emirleri sil, tüm program pozisyonlarını piyasa fiyatından kapat
-- `/sessiz` · `/ac` sinyal ve iptal bildirimlerini kapat / aç
+- `/sessiz` · `/ac` kurulum ve iptal bildirimlerini kapat / aç (bunlar dakikada bir toplu gelir)
 - `/guncelle` programı GitHub'dan güncelle
 
-## Güvenlik
+## Güvenlik ve risk
 - Binance API anahtarında **para çekme izni kapalı** olmalı (program açıksa kabul etmez), sadece **vadeli işlem izni** açık ve anahtar **sunucunun IP adresine kilitli** olmalı.
 - Anahtarlar sadece sunucudaki `ayarlar.json` dosyasında durur (sadece program kullanıcısı okuyabilir). Kimseyle paylaşmayın.
-- Backtest'e göre sinyal başına 25 $ ile en kötü anlık toplam zarar yaklaşık 465 $ oldu (23 Mayıs 2021). Önerilen bakiye sinyal tutarının 40 katı.
+- Backtest (2020 – Aralık 2026, işlem başı 100 $, en fazla 10 işlem): açık pozisyonların anlık en büyük toplam zararı yaklaşık 425 $, anlık zarar dahil en derin geri çekilme yaklaşık 480 $. Bekleyen alış emirleri de teminat ayırır (en fazla 40 emir). İşlem başı 100 $ için kasada en az 1.000 $ önerilir; tutarı artırırsanız aynı oranda artırın.
 
-## Kurulum
+## Sürüm 1'den geçiş
+Sunucuda 1.x çalışıyorsa Telegram'da `/guncelle` yeterli. API anahtarları ve Telegram bağlantısı korunur; ayarlar yeni sistemin başlangıç değerlerine (100 $ · 10x cross · en fazla 10 işlem) döner. Sonra `/ayarlar` ile kontrol edip `/baslat` yazın.
+
+## Kurulum (yeni sunucu)
 Ubuntu 22.04/24.04 sunucu, Avrupa konumu (Binance ABD'yi engelliyor). Sunucuda root olarak:
 ```
 curl -fsSL https://raw.githubusercontent.com/kagankoruk-collab/taker/main/islem/kur.sh | bash
