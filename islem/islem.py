@@ -15,6 +15,9 @@ Kural (backtest ile aynı, 2020 – Aralık 2026):
   Bıçak   : aynı coinde son 3 saatte dibi yeni dipten %3'ten fazla yüksek bir V mumu olduysa girilmez
             (coin basamak basamak düşüyor)
   Fonlama : coinin son ödenmiş fonlama oranı −%0,20 ya da altındaysa girilmez (açığa satış kalabalık)
+  Ekleme  : açık işlem 15 dk mum kapanışında dibin %10 altındaysa ve hacim tükenişi varsa (son 2 saatte bir mumun hacmi
+            önceki 20 mum ortalamasının 3 katı, girişten beri en düşük fiyat o pencerede, son mumun hacmi ortalamanın altında)
+            işlem tutarı kadar piyasa alışı eklenir; tüm pozisyon yine aynı hedefte satılır (işlem başına bir kez)
   Çıkış   : hedef = V kapanışı (limit, sadece azaltma) · girişten 24 saat sonra piyasa fiyatından ·
             girişin %60 altında stop (Binance koşullu emir servisi, sadece azaltma)
   Sınır   : aynı anda en fazla 10 açık işlem. 10 dolunca dolmamış alış emirleri silinir, yer açılınca geri konur;
@@ -34,7 +37,7 @@ from logging.handlers import RotatingFileHandler
 
 import requests
 
-SURUM = "2.2"
+SURUM = "2.3"
 KLASOR = os.path.dirname(os.path.abspath(__file__))
 AYAR_DOSYA = os.path.join(KLASOR, "ayarlar.json")
 DURUM_DOSYA = os.path.join(KLASOR, "durum_v2.json")
@@ -56,6 +59,11 @@ BICAK_SAAT = 3          # bıçak filtresi: aynı coinde son 3 saatteki V mumlar
 BICAK_ESIK = 3.0        # ... dibi yeni dipten %3'ten fazla yüksekse girilmez
 FONLAMA_SINIRI = -0.20  # son ödenmiş fonlama oranı bu değer ya da altındaysa (%) girilmez
 SURE = 24 * SAAT        # girişten sonra en uzun süre
+M15 = 15 * P1
+EKLEME_DERINLIK = 10.0  # ekleme için 15 dk kapanışı dibin en az %10 altında
+TUKENIS_KAT = 3.0       # pencerede bir mumun hacmi önceki 20 mum ortalamasının en az 3 katı
+TUKENIS_PENCERE = 8     # son 8 mum (2 saat)
+TUKENIS_ORT = 20
 EN_AZ_MUM = 200         # coin en az 200 dakikalık olmalı
 TAMPON = 40             # coin başına bellekte tutulan kapanmış mum
 EMIR_TAVANI = 40        # borsada aynı anda en fazla bekleyen alış emri (dibe en yakın olanlar)
@@ -77,6 +85,7 @@ VARSAYILAN = {
     "stop_yuzde": 60,                # girişin %60 altında stop (0 = kapalı)
     "bicak": True,                   # bıçak filtresi açık
     "fonlama": True,                 # fonlama filtresi açık
+    "ekleme": True,                  # hacim tükenişinde ekleme açık
     "surum": 2,
 }
 AYAR_ACIKLAMA = {
@@ -88,6 +97,7 @@ AYAR_ACIKLAMA = {
     "stop": "girişin yüzde kaç altında stop (örn. 60), ya da 'kapali'",
     "bicak": "bıçak filtresi: 'acik' ya da 'kapali'",
     "fonlama": "fonlama filtresi: 'acik' ya da 'kapali'",
+    "ekleme": "hacim tükenişinde ekleme: 'acik' ya da 'kapali'",
 }
 
 # ------------------------------------------------------------------ yardımcılar
@@ -191,8 +201,8 @@ class Borsa:
                 listeleme=int(s.get("onboardDate") or 0))
         return out, kalkacak
 
-    def mumlar(self, sym, limit=TAMPON + 1, bas=None):
-        d = self.istek("GET", "/fapi/v1/klines", {"symbol": sym, "interval": "1m", "limit": limit, "startTime": bas})
+    def mumlar(self, sym, limit=TAMPON + 1, bas=None, aralik="1m"):
+        d = self.istek("GET", "/fapi/v1/klines", {"symbol": sym, "interval": aralik, "limit": limit, "startTime": bas})
         return [(int(x[0]), float(x[1]), float(x[2]), float(x[3]), float(x[4]), float(x[7])) for x in d or []]
 
     def acilis_24s(self):
@@ -865,7 +875,7 @@ class Motor:
         q = kur.get("dolan", 0); giris = kur.get("giris_fiyat", kur["dip"])
         toplam_q = q + sum(x[0] for x in kis)
         brut = q * (px - giris) + sum(a * (b - giris) for a, b in kis)
-        ucret = toplam_q * giris * 0.0002 + q * px * (0.0005 if taker else 0.0002) + sum(a * b * 0.0002 for a, b in kis)
+        ucret = toplam_q * giris * 0.0002 + q * px * (0.0005 if taker else 0.0002) + sum(a * b * 0.0002 for a, b in kis) + kur.get("ek_ucret", 0)
         kz = brut - ucret
         kur.update(durum="kapandi", sonuc=sonuc, cikis_fiyat=px, cikis_t=t or self.saat(), kz=kz, dolan=toplam_q, bitis=self.saat())
         kur.pop("tp_cid", None); kur.pop("c_cid", None)
@@ -879,7 +889,7 @@ class Motor:
         if sonuc == "stop": self.gun_ozet("stop")
         if bildir:
             sure = (kur["cikis_t"] - kur.get("giris_t", kur["cikis_t"])) / SAAT
-            self.bildir("kapanis", f"{SONUC.get(sonuc, sonuc)} · <b>{kur['sym']}</b>\n{fiyat_yaz(giris)} → {fiyat_yaz(px)} · "
+            self.bildir("kapanis", f"{SONUC.get(sonuc, sonuc)} · <b>{kur['sym']}</b>{' (eklemeli)' if (kur.get('ek') or {}).get('durum') == 'doldu' else ''}\n{fiyat_yaz(giris)} → {fiyat_yaz(px)} · "
                         f"{isaret(kz)} $ · {nf(sure, 1)} saat · açık {len(self.aktif('acik'))}/{self.maks()}")
         self.yerlestir()
 
@@ -950,8 +960,94 @@ class Motor:
                 if kur["durum"] != "acik": return
             if self.saat() >= kur["giris_t"] + SURE: self.piyasa_kapat(kur, "sure")
             else:
+                ek = kur.get("ek")
+                if ek and ek.get("durum") == "belirsiz": self.ek_sorgula(kur)
+                elif not ek and self.a.get("ekleme", True): self.ekleme_kontrol(kur)
+                if kur["durum"] != "acik": return
+                if kur.get("yenile") and not kur.get("c_cid"): self.emirleri_yenile(kur)
+                if kur["durum"] != "acik": return
                 if not kur.get("tp_cid") and not kur.get("c_cid"): self.hedef_koy(kur)
                 if kur["durum"] == "acik" and not kur.get("stop_cid") and self.saat() - kur.get("stop_hata_t", 0) >= 60_000: self.stop_koy(kur)
+
+    # ---- hacim tükenişinde ekleme
+    def ekleme_kontrol(self, kur):
+        """15 dk mum kapanışında: kapanış dibin %10 altında, son 8 mumdan birinin hacmi önceki 20 mum ortalamasının 3 katı,
+        girişten bu yana en düşük fiyat o pencerede ve son mumun hacmi ortalamanın altında ise işlem tutarı kadar ekler."""
+        an = self.saat(); tau = an // M15 * M15
+        if an - tau < 2000 or kur.get("ek_tau") == tau or tau <= kur["giris_t"] or tau >= kur["giris_t"] + SURE: return
+        kur["ek_tau"] = tau
+        sinir = kur["dip"] * (1 - EKLEME_DERINLIK / 100)
+        m = self.fiyat(kur["sym"])
+        if not m or m > sinir * 1.05: return                                 # fiyat çok yukarıda: mum çekmeye gerek yok
+        bas = kur["giris_t"] // M15 * M15
+        adet = min(200, int((tau - bas) // M15) + TUKENIS_ORT + TUKENIS_PENCERE + 2)
+        k = [x for x in self.b.mumlar(kur["sym"], adet, aralik="15m") if x[0] + M15 <= tau]
+        if len(k) < TUKENIS_ORT + TUKENIS_PENCERE or k[-1][0] != tau - M15: return
+        if k[-1][4] > sinir: return
+        enk = min([kur["dip"]] + [x[3] for x in k if x[0] >= bas])
+        v = [x[5] for x in k]; n = len(v)
+        def oran(j):
+            o = sum(v[j - TUKENIS_ORT:j]) / TUKENIS_ORT
+            return v[j] / o if o > 0 else 0.0
+        pen = range(n - TUKENIS_PENCERE, n)
+        if max(oran(j) for j in pen) < TUKENIS_KAT or min(k[j][3] for j in pen) > enk * 1.001 or oran(n - 1) >= 1: return
+        log.info("%s hacim tükenişi: kapanış %s, en düşük %s", kur["sym"], k[-1][4], enk)
+        self.ekle(kur, m)
+
+    def ekle(self, kur, m):
+        sym = kur["sym"]; f = self.filtre.get(sym)
+        if not f: return
+        q = self.miktar_hesapla(f, self.tutar(), m)
+        if q is None: return
+        q = asagi(float(q), f.get("mstep", f["step"]))
+        if float(q) <= 0: return
+        try:
+            h = self.hesap()
+            if float(q) * m / max(1, float(self.a["kaldirac"])) > h["kullanilabilir"]: self.teminat_uyar(); return
+        except (BinanceHata, BaglantiHata): return
+        cid = self.cid(kur, "e", 1)
+        kur["ek"] = {"durum": "belirsiz", "cid": cid}
+        try:
+            o = self.b.emir(sym, "BUY", "MARKET", dstr(q), cid=cid)
+        except BaglantiHata:
+            return self.ek_sorgula(kur)
+        except BinanceHata as e:
+            kur["ek"] = {"durum": "hata", "neden": e.mesaj}; log.warning("%s ekleme: %s", sym, e)
+            if e.kod in (-2019, -2027, -2028): self.teminat_uyar()
+            return
+        self.ek_sonuc(kur, o)
+
+    def ek_sorgula(self, kur):
+        try: o = self.b.sorgu(kur["sym"], kur["ek"]["cid"])
+        except BinanceHata: kur["ek"] = {"durum": "hata", "neden": "emir bulunamadı"}; return
+        except BaglantiHata: return
+        self.ek_sonuc(kur, o)
+
+    def ek_sonuc(self, kur, o):
+        st = o.get("status"); qa = float(o.get("executedQty") or 0)
+        if st not in ("FILLED", "CANCELED", "EXPIRED", "REJECTED"): return            # sonra tekrar sorulur
+        if qa <= 0: kur["ek"] = {"durum": "dolmadi"}; return
+        sym = kur["sym"]; pa = float(o.get("avgPrice") or self.fiyat(sym) or 0)
+        ilk = kur.get("giris_fiyat", kur["dip"]); q0 = kur["dolan"]
+        kur["ek"] = {"durum": "doldu", "miktar": qa, "fiyat": pa, "t": int(o.get("updateTime") or self.saat()), "ilk_giris": ilk, "ilk_miktar": q0}
+        kur["giris_fiyat"] = (q0 * ilk + qa * pa) / (q0 + qa); kur["dolan"] = q0 + qa
+        kur["ek_ucret"] = qa * pa * 0.0003                                         # piyasa emri farkı (0,05 − 0,02)
+        kur["yenile"] = True; self._hesap = None; self.gun_ozet("ekleme")
+        self.bildir("giris", f"➕ <b>EKLEME · {sym}</b>\n{nf(qa * pa)} $ @ {fiyat_yaz(pa)} (ilk girişin %{nf((1 - pa / ilk) * 100, 1)} altı · hacim tükenişi)\n"
+                    f"Ortalama {fiyat_yaz(kur['giris_fiyat'])} → hedef {fiyat_yaz(kur['hedef'])} (+%{nf((kur['hedef'] / kur['giris_fiyat'] - 1) * 100, 1)})")
+        self.emirleri_yenile(kur)
+
+    def emirleri_yenile(self, kur):
+        """Eklemeden sonra hedef ve stop emirlerini yeni miktarla yeniden koyar."""
+        sym = kur["sym"]
+        if kur.get("tp_cid"):
+            try: self.hedef_durumu(kur, self.b.iptal(sym, kur["tp_cid"]))
+            except (BinanceHata, BaglantiHata) as e: log.warning("%s hedef emri yenilenemedi: %s", sym, e); return
+            if kur["durum"] != "acik": return
+        if not self.stop_sil(kur) or kur["durum"] != "acik": return
+        kur.pop("yenile", None)
+        self.hedef_koy(kur)
+        if kur["durum"] == "acik": self.stop_koy(kur)
 
     def emir_esle(self, kur, acik):
         sym = kur["sym"]
@@ -1168,13 +1264,14 @@ class Uygulama:
         st = float(a.get("stop_yuzde") or 0)
         return (f"İşlem başı {tutar} pozisyon · {a['kaldirac']}x {'cross' if a['marj_tipi'] == 'CROSSED' else 'izole'} · "
                 f"en fazla {a['en_fazla_islem']} işlem · " + (f"stop %{nf(st, 0)}" if st > 0 else "stop kapalı") +
-                f" · bıçak filtresi {'açık' if a.get('bicak', True) else 'kapalı'} · fonlama filtresi {'açık' if a.get('fonlama', True) else 'kapalı'}")
+                f" · bıçak filtresi {'açık' if a.get('bicak', True) else 'kapalı'} · fonlama filtresi {'açık' if a.get('fonlama', True) else 'kapalı'} · tükeniş eklemesi {'açık' if a.get('ekleme', True) else 'kapalı'}")
 
     def ayar_metni(self):
         return (f"<b>Ayarlar</b> (sürüm {SURUM})\n" + self.kisa_ayar() + "\n"
                 f"Kural: 1 dk V mumu ≥%{nf(ESIK, 0)} · hacim &lt; {nf(HACIM_SINIRI / 1e6, 0)} M$ · 24 sa yükseliş &lt; %{nf(YUKSELIS_SINIRI, 0)} · "
                 f"kaldırma haberi filtresi · bıçak filtresi (son {BICAK_SAAT} saatte %{nf(BICAK_ESIK, 0)}+ yüksek dipli V mumu varsa girme) · "
                 f"fonlama filtresi (son fonlama ≤ %{nf(FONLAMA_SINIRI, 2)} ise girme) · "
+                f"tükeniş eklemesi (15 dk kapanış dibin %{nf(EKLEME_DERINLIK, 0)} altında + son 2 saatte {nf(TUKENIS_KAT, 0)}x hacim ve sönme → işlem tutarı kadar ekle) · "
                 f"dibe %{nf(YAKIN, 1)} yaklaşıp dönerse iptal · çıkış hedef, stop ya da 24 saat\n"
                 f"Yeni işlem: {'AÇIK' if self.durum.get('yeni_sinyal') else 'DURDURULDU'}\n\n"
                 "<b>Değiştirmek için</b> /ayar &lt;ad&gt; &lt;değer&gt;\n" +
@@ -1215,6 +1312,10 @@ class Uygulama:
                     if deger.lower() in ("acik", "açık", "ac", "aç", "1"): a["bicak"] = True
                     elif deger.lower() in ("kapali", "kapalı", "0"): a["bicak"] = False
                     else: return "bicak: acik ya da kapali"
+                elif ad == "ekleme":
+                    if deger.lower() in ("acik", "açık", "ac", "aç", "1"): a["ekleme"] = True
+                    elif deger.lower() in ("kapali", "kapalı", "0"): a["ekleme"] = False
+                    else: return "ekleme: acik ya da kapali"
                 elif ad == "fonlama":
                     if deger.lower() in ("acik", "açık", "ac", "aç", "1"): a["fonlama"] = True
                     elif deger.lower() in ("kapali", "kapalı", "0"): a["fonlama"] = False
@@ -1244,7 +1345,7 @@ class Uygulama:
                 f"Cüzdan {nf(h['cuzdan'])} $ · açık K/Z {isaret(h['pnl'])} $ · kullanılabilir {nf(h['kullanilabilir'])} $\n"
                 f"Açık işlem {len(acik)}/{self.m.maks()} · alış emrinde {len(emirde)} · sırada {len(bekliyor)} · pozisyon {nf(h['nominal'], 0)} $\n"
                 f"Bugün: {o.get('sinyal', 0)} V mumu · {o.get('kurulum', 0)} kurulum · {o.get('giris', 0)} giriş · {o.get('hedef', 0)} hedef · "
-                f"{o.get('kapanan', 0)} kapanış · {o.get('stop', 0)} stop · {o.get('bicak', 0)} bıçak · {o.get('fonlama', 0)} fonlama · {isaret(o.get('kz', 0))} $\n"
+                f"{o.get('kapanan', 0)} kapanış · {o.get('stop', 0)} stop · {o.get('bicak', 0)} bıçak · {o.get('fonlama', 0)} fonlama · {o.get('ekleme', 0)} ekleme · {isaret(o.get('kz', 0))} $\n"
                 f"Piyasa bağlantısı {ws}/{len(self.p.istemciler)} · {len(self.p.hazir)} coin · son mum "
                 f"{datetime.fromtimestamp(son, TR).strftime('%H:%M:%S') if son else '—'}\n" + self.kisa_ayar())
 
@@ -1257,7 +1358,7 @@ class Uygulama:
             if acik: satir.append(f"<b>Açık işlemler ({len(acik)}/{self.m.maks()})</b>")
             for k in acik:
                 m = self.m.fiyat(k["sym"]); kz = (m / k["giris_fiyat"] - 1) * 100 if m else 0
-                satir.append(f"<b>{k['sym']}</b> {fiyat_yaz(k['giris_fiyat'])} → {fiyat_yaz(k['hedef'])} · şimdi {isaret(kz, 1)}% · "
+                satir.append(f"<b>{k['sym']}</b>{' ➕' if (k.get('ek') or {}).get('durum') == 'doldu' else ''} {fiyat_yaz(k['giris_fiyat'])} → {fiyat_yaz(k['hedef'])} · şimdi {isaret(kz, 1)}% · "
                              f"süre sonu {tarih_saat(k['giris_t'] + SURE)}")
             if bek: satir.append(f"\n<b>Bekleyen kurulumlar ({len(bek)})</b>")
             for k in bek[:30]:
